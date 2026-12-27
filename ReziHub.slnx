@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ReziHub.Analytics.FSharp/ReziHub.Analytics.FSharp.fsproj" />
+    <Project Path="src/ReziHub.Api/ReziHub.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ReziHub.Tests/ReziHub.Tests.csproj" />
+  </Folder>
+</Solution>

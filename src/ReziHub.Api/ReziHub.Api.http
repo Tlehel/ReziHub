@@ -1,0 +1,6 @@
+@ReziHub.Api_HostAddress = http://localhost:5144
+
+GET {{ReziHub.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

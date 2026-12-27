@@ -1,0 +1,13 @@
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\bin\Debug\net10.0\ReziHub.Analytics.FSharp.deps.json
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\bin\Debug\net10.0\ReziHub.Analytics.FSharp.dll
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\bin\Debug\net10.0\ReziHub.Analytics.FSharp.pdb
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\bin\Debug\net10.0\ReziHub.Analytics.FSharp.xml
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.fsproj.AssemblyReference.cache
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.AssemblyInfoInputs.cache
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.AssemblyInfo.fs
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.fsproj.CoreCompileInputs.cache
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.dll
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\refint\ReziHub.Analytics.FSharp.dll
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.xml
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.pdb
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ref\ReziHub.Analytics.FSharp.dll

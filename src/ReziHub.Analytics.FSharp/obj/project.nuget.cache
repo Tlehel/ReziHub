@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "5aP4knzqbN0=",
+  "success": true,
+  "projectFilePath": "D:\\gitpj\\ReziHub\\src\\ReziHub.Analytics.FSharp\\ReziHub.Analytics.FSharp.fsproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Lehel\\.nuget\\packages\\fsharp.core\\10.1.401\\fsharp.core.10.1.401.nupkg.sha512"
+  ],
+  "logs": []
+}

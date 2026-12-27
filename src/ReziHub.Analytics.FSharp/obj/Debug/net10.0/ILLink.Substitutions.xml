@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<linker>
+  <assembly fullname="ReziHub.Analytics.FSharp">
+    <resource name="FSharpSignatureData.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedData.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpSignatureDataB.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedDataB.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpOptimizationData.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedData.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpOptimizationDataB.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedDataB.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpOptimizationInfo.ReziHub.Analytics.FSharp" action="remove"></resource>
+    <resource name="FSharpSignatureInfo.ReziHub.Analytics.FSharp" action="remove"></resource>
+  </assembly>
+</linker>
