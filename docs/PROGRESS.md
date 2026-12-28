@@ -13,8 +13,8 @@
 - [x] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
 - [x] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
 - [x] **Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI
-- [ ] **Step 7:** 10+ automated xUnit tests
-- [ ] **Step 8:** Final polish
+- [x] **Step 7:** 10+ automated xUnit tests
+- [ ] **Step 8:** Multi-stage Dockerfile + final README.md
 
 ## Current Folder Tree (excluding `bin/`, `obj/`)
 ```text
@@ -89,8 +89,12 @@ ReziHub/
 │       └── appsettings.Development.json
 └── tests/
     └── ReziHub.Tests/
+        ├── ApiKeyHasherTests.cs
+        ├── CsvResultParserTests.cs
+        ├── MediatorTests.cs
+        ├── ResultsAndAllocationHandlerTests.cs
         ├── ReziHub.Tests.csproj
-        └── UnitTest1.cs
+        └── ScoringEngineTests.cs
 ```
 Template files `WeatherForecast.cs` and `Controllers/WeatherForecastController.cs` were removed.
 
@@ -232,5 +236,15 @@ public sealed record KeysetPageResponse<T>(
   - OpenAPI JSON: **`/openapi/v1.json`** (`app.MapOpenApi()`)
   - Scalar UI: **`/scalar`** (redirects to `/scalar/`, or `/scalar/v1`) configured with `WithTitle("ReziHub API")` and `AddPreferredSecuritySchemes(["ApiKey"])`.
 
+## Automated Testing (`tests/ReziHub.Tests/`, xUnit)
+- **Test Strategy:** Uses `Microsoft.EntityFrameworkCore.Sqlite` `10.0.15` (test project **only**) with an open in-memory `SqliteConnection("DataSource=:memory:")` and `EnsureCreated()`. Runs completely standalone without Docker or PostgreSQL while still supporting real relational constraints, transactions, and `ExecuteUpdateAsync` (unlike EF Core's `InMemory` provider). No mocking libraries (Moq/NSubstitute) are used.
+- **Note on Postgres race catch:** `CreateAllocationHandler` keeps its PostgreSQL `23505` unique-violation catch block for concurrent production races; SQLite tests verify the pre-check conflict path, transactions, and atomic `ExecuteUpdateAsync` slot decrement without altering production code.
+- **16 test methods (21 test cases including `[Theory]` rows):**
+  - `ScoringEngineTests.cs` (5 methods / 10 cases, direct F# interop): `PassingThreshold`, `ClassifyScore`/`BandToString`, `CalculatePercentile` empty edge case, `ComputeStatistics` counts/averages/median/county sorting & rounding, `EvaluateChances` across all guard branches (`Ineligible`, `Full`, `High`, `Borderline`, `Low`).
+  - `CsvResultParserTests.cs` (2 methods, `MemoryStream`): valid rows with quoted commas, uppercase county normalization, invariant decimal parsing, anonymous marker detection, blank-line handling, and malformed-line skip counting.
+  - `ApiKeyHasherTests.cs` (2 methods): deterministic lowercase 64-char SHA-256 vector check and distinct hashes for distinct keys.
+  - `MediatorTests.cs` (2 methods, real `ServiceCollection` + `AddCustomMediator`): registered handler dispatch and `InvalidOperationException` for missing handler.
+  - `ResultsAndAllocationHandlerTests.cs` (5 methods, SQLite `:memory:`): keyset pagination without overlap (`HasMore`, `NextAfterPosition`, `County` filter), duplicate session year conflict, below-threshold allocation rejection, valid allocation + atomic `RemainingSlots` decrement, and already-allocated / full-opening conflicts.
+
 ## Next Step
-**Step 7:** 10+ automated xUnit tests.
+**Step 8:** Multi-stage Dockerfile + final README.md.

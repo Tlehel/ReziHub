@@ -327,3 +327,45 @@ A **Scalar** (`Scalar.AspNetCore`) egy modern, gyors és letisztult interaktív 
 
 **3. Miért fontosak a `[ProducesResponseType]` attribútumok és a `GenerateDocumentationFile` XML fájl?**
 > Az XML kommentek emberi nyelven magyarázzák el a végpontokat és DTO-mezőket a Scalar UI-ban, a `[ProducesResponseType]` pedig géppel olvashatóan rögzíti az összes lehetséges választ és hibakódot (`200`, `201`, `204`, `400`, `401`, `404`, `409`), így a kliensek pontosan tudják, mire kell felkészülniük.
+
+
+
+---
+
+## 7. lépés – Automatizált tesztelés xUnit-tal
+
+### 1. Unit teszt vs integrációs/handler teszt és az AAA minta
+A teszteket két jól elkülöníthető kategóriára osztottuk:
+- **Unit tesztek** (`ScoringEngineTests`, `CsvResultParserTests`, `ApiKeyHasherTests`, `MediatorTests`): izoláltan, külső rendszer (adatbázis, fájlrendszer, hálózat) nélkül vizsgálnak egy-egy osztályt vagy függvényt. Ezredmásodpercek alatt lefutnak.
+- **Handler / integrációs tesztek** (`ResultsAndAllocationHandlerTests`): valódi EF Core `AppDbContext`-szel, valódi SQL lekérdezésekkel, tranzakciókkal és relációs megszorításokkal együtt futtatják a CQRS handlereket (`GetResultsHandler`, `CreateSessionHandler`, `CreateAllocationHandler`).
+
+Minden teszt követi az **AAA (Arrange – Act – Assert)** mintát:
+1. **Arrange:** előkészítjük a bemeneti adatokat (pl. `ResultSample[]`, `MemoryStream` vagy SQLite táblákba beszúrt tesztsorok).
+2. **Act:** meghívjuk a tesztelt metódust vagy handlert.
+3. **Assert:** ellenőrizzük az elvárt eredményt, állapotkódot vagy mellékhatást (pl. `RemainingSlots` csökkenése).
+
+### 2. Miért SQLite in-memory adatbázis az EF Core `InMemory` provider helyett?
+A `tests/ReziHub.Tests/ReziHub.Tests.csproj` projektbe (és **kizárólag** a tesztprojektbe!) felvettük a `Microsoft.EntityFrameworkCore.Sqlite` csomagot, és minden tesztben egy nyitva tartott `DataSource=:memory:` `SqliteConnection`-t adunk az `AppDbContext`-nek (`EnsureCreated()`):
+- **Valódi tranzakciók:** a `CreateAllocationHandler` meghívja a `BeginTransactionAsync` / `CommitAsync` / `RollbackAsync` metódusokat — az EF Core `InMemory` provider nem támogatja a tranzakciókat, a SQLite viszont igen.
+- **`ExecuteUpdateAsync` támogatás:** a szabad helyek atomi csökkentése (`RemainingSlots - 1 WHERE RemainingSlots > 0`) valódi SQL `UPDATE`-ként fut le, ami a `InMemory` providerrel hibát dobna.
+- **Valódi relációs kényszerek:** a unique indexek és idegen kulcsok ténylegesen érvényesülnek.
+- **Zéró Docker-függőség:** a `dotnet test` önállóan, másodpercek alatt lefut bármilyen gépen vagy CI környezetben PostgreSQL konténer nélkül is.
+
+*(Megjegyzés: a `CreateAllocationHandler`-ben lévő PostgreSQL-specifikus `23505` unique-violation `catch` ág a párhuzamos éles versenyhelyzeteket kezeli; a SQLite tesztek a pre-check ütközést, a tranzakciót és az atomi `ExecuteUpdateAsync` csökkentést ellenőrzik változtatás nélkül a produkciós kódon.)*
+
+### 3. F# `ScoringEngine` és kulcsos `Mediator` közvetlen tesztelése
+- **F# interop (`ScoringEngineTests`):** mivel az F# projekt ugyanahhoz a .NET futtatókörnyezethez fordul és tiszta (mellékhatásmentes) függvényeket ad ki C#-barát tömbökkel (`T[]`) és Record típusokkal, C#-ból egyenesen meghívhatók a statikus metódusok (`PassingThreshold`, `ClassifyScore`, `CalculatePercentile`, `ComputeStatistics`, `EvaluateChances`) minden mock vagy adapter nélkül.
+- **Custom Mediator (`MediatorTests`):** nem használtunk mock könyvtárat (Moq/NSubstitute). Egy valódi `ServiceCollection`-ön meghívtuk a `services.AddCustomMediator(typeof(MediatorTests).Assembly)` bővítőmetódust: egy kis teszt `PingRequest` + `PingHandler` igazolta a sikeres DI feloldást és hívást, egy regisztrálatlan `UnregisteredRequest` pedig azt, hogy hiányzó handler esetén `InvalidOperationException` dobódik.
+
+---
+
+## Védési kérdések és jó válaszok (7. lépés)
+
+**1. Miért használtál SQLite in-memory adatbázist a handler tesztekhez az EF Core `InMemory` provider helyett?**
+> A `InMemory` provider nem relációs adatbázis: nem támogatja sem a tranzakciókat (`BeginTransactionAsync`), sem az atomi `ExecuteUpdateAsync` utasítást, és nem érvényesíti a unique indexeket. A SQLite `:memory:` valódi SQL motor, támogatja ezeket a funkciókat, mégis Docker és PostgreSQL nélkül, pillanatok alatt lefut a `dotnet test`-tel.
+
+**2. Miért nem használtál Moq vagy NSubstitute mock könyvtárat a tesztekben?**
+> A `ScoringEngine` tiszta függvényekből áll, a `CsvResultParser` sima `Stream`-et olvas (`MemoryStream`), a `Mediator` valódi DI konténerrel (`ServiceCollection`) tesztelhető, a handlerek pedig valódi SQLite adatbázissal futnak. Így nem a belső implementációt, hanem a valódi viselkedést teszteljük, külső mock függőség nélkül.
+
+**3. Miért különítettél el unit teszteket és SQLite handler teszteket, és mi az AAA minta?**
+> A unit tesztek (F# számítások, CSV parser, SHA-256 hasher, Mediator) teljesen izoláltak és villámgyorsak, míg a handler tesztek az adatbázis-réteggel való együttműködést (keyset lapozás, duplikátum-kezelés, tranzakciós foglalás) ellenőrzik. Az AAA (Arrange–Act–Assert) szerkezet minden tesztnél tisztán elválasztja az előkészítést, a végrehajtást és az ellenőrzést.
