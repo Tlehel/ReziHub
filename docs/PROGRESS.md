@@ -9,8 +9,8 @@
 ## 8-Step Checklist
 - [x] **Step 1:** Docker PostgreSQL, EF Core entities & `AppDbContext`, project setup, CSV copy rule, docs
 - [x] **Step 2:** Custom Mediator/CQRS + Sessions & Openings + idempotent `DbSeeder`
-- [ ] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
-- [ ] **Step 4:** Exam results query filters & refinement
+- [x] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
+- [ ] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
 - [ ] **Step 5:** Spot allocation logic, concurrency protection & API key authentication
 - [ ] **Step 6:** API hardening / additional features
 - [ ] **Step 7:** F# analytics integration (`ReziHub.Analytics.FSharp`)
@@ -43,6 +43,12 @@ ReziHub/
 │       │   │   ├── GetOpenings.cs
 │       │   │   ├── OpeningDtos.cs
 │       │   │   └── OpeningsController.cs
+│       │   ├── Results/
+│       │   │   ├── GetResultByCompetitionNumber.cs
+│       │   │   ├── GetResults.cs
+│       │   │   ├── ImportResults.cs
+│       │   │   ├── ResultDtos.cs
+│       │   │   └── ResultsController.cs
 │       │   └── Sessions/
 │       │       ├── CreateSession.cs
 │       │       ├── GetSessionById.cs
@@ -51,6 +57,7 @@ ReziHub/
 │       │       └── SessionsController.cs
 │       ├── Infrastructure/
 │       │   ├── AppDbContext.cs
+│       │   ├── CsvResultParser.cs
 │       │   ├── DbSeeder.cs
 │       │   └── Entities/
 │       │       ├── ApiKey.cs
@@ -128,14 +135,35 @@ No third-party Mediator library; plain C# + DI.
 - **Openings** (`api/sessions/{sessionId:int}/openings`, `OpeningsController`):
   - `GET /api/sessions/{sessionId:int}/openings?trainingCenter=&openingType=&onlyAvailable=false` -> `200 OK` | `404 NotFound` (`GetOpeningsQuery`, verifies session exists, `AsNoTracking`, ordered by `SpecialtyName`, `TrainingCenter`)
   - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
-- Auth is intentionally not added yet.
+- **Results** (`api/sessions/{sessionId:int}/results`, `ResultsController`):
+  - `GET /api/sessions/{sessionId:int}/results?afterPosition=&pageSize=50&county=&minScore=` -> `200 OK` (`KeysetPageResponse<ExamResultDto>`) | `400 BadRequest` (`pageSize` outside `1..200`) | `404 NotFound` (`GetResultsQuery`: `AsNoTracking`, true keyset pagination via `Position > afterPosition`, `OrderBy(Position)`, `Take(pageSize + 1)` — no `Skip`/`OFFSET`, no `COUNT(*)`)
+  - `GET /api/sessions/{sessionId:int}/results/{competitionNumber:int}` -> `200 OK` (`ExamResultDto`) | `404 NotFound` (`GetResultByCompetitionNumberQuery`, `AsNoTracking`, uses `(ExamSessionId, CompetitionNumber)` index)
+  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher)
+- Auth and Output Caching are intentionally not added yet.
+
+### `KeysetPageResponse<T>` Shape (`Features/Results/ResultDtos.cs`)
+```csharp
+public sealed record KeysetPageResponse<T>(
+    IReadOnlyList<T> Items,
+    int PageSize,
+    int? NextAfterPosition,
+    bool HasMore);
+```
+
+## Shared CSV Parser (`src/ReziHub.Api/Infrastructure/CsvResultParser.cs`)
+- Zero-dependency static parser using delimiter `,`, UTF-8 encoding (with BOM detection, `leaveOpen: true`), and `CultureInfo.InvariantCulture` for `int` scores/positions and `double` `WeightedScore`.
+- Matches required headers by name (`Pozitie`, `Nr_Concurs`, `Judet`, `Nume_Prenume`, `Scor_Simplu`, `Scor_Ponderat`); ignores `source_file`.
+- Handles quoted fields containing commas (needed for 2 rows in `data/2023.csv`) and escaped `""` quotes, trims whitespace and surrounding quotes, normalizes `CountyCode` to uppercase.
+- Skips blank lines and safely skips/counts malformed rows (unclosed quotes, missing columns, invalid numbers, non-finite `WeightedScore`, empty or oversized `CountyCode`/`CandidateName`).
+- Sets `IsAnonymous = true` when `Nume_Prenume` contains `"cerere anonimat"` (case-insensitive).
 
 ## Startup Seeder (`src/ReziHub.Api/Infrastructure/DbSeeder.cs`)
 - Invoked at startup via `await DbSeeder.SeedAsync(app.Services);` in `Program.cs`.
 - Runs `MigrateAsync()` if EF migrations exist, otherwise falls back to `EnsureCreatedAsync()` (note: drop/recreate dev DB before first `dotnet ef database update` if `EnsureCreated` created the schema).
 - Idempotently seeds `ExamSessions` (only when empty): `2023` (`2023-11-19`, `"Medicina"`, `936`), `2024` (`2024-11-17`, `"Medicina"`, `937`), `2025` (`2025-11-16`, `"Medicina"`, `944`).
 - Idempotently seeds 15 realistic Romanian `ResidencyOpenings` for the `2025` session (only when empty), mixing `"Loc"` (9) and `"Post"` (6) across `Cluj-Napoca`, `Bucuresti`, `Targu Mures`, `Iasi`, and `Timisoara`.
-- Does NOT import CSV results yet.
+- Idempotently imports `data/{year}.csv` from `AppContext.BaseDirectory` for `2023`–`2025` (only if the file exists AND `ExamResults` has no rows for that `session.Id`). Total ~18.9k rows (`5733` + `6243` + `6956`).
+- Bulk inserts in batches of `2000` rows per `SaveChangesAsync` with `AutoDetectChangesEnabled = false` inside `try/finally` (plus `ChangeTracker.Clear()` per batch), and updates `session.MaxScore` if it differs from the imported max `SimpleScore`.
 
 ## Next Step
-**Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination.
+**Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching.

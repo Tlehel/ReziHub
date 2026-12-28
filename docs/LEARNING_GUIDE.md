@@ -120,3 +120,60 @@ Az EF Core alapértelmezetten **change tracking**-et tart fenn minden lekérdeze
 
 **3. Mi a különbség a `400 Bad Request`, `404 Not Found` és `409 Conflict` között?**
 > A `400` hibás bemenetet jelez (pl. `TotalSlots <= 0`). A `404` azt jelenti, hogy a kért vagy szülő erőforrás nem létezik (pl. ismeretlen `sessionId`). A `409` érvényes kérés esetén jelzi, hogy az adatbázis aktuális állapota miatt ütközés történt (pl. duplikált vizsgaév).
+
+
+---
+
+## 3. lépés – CSV importálás és Keyset Pagination (kurzoros lapozás)
+
+### 1. Miért lassul le az `OFFSET` / `Skip()` lapozás nagy táblákon?
+A hagyományos oldalszámozásnál (`OFFSET 5000 LIMIT 50` vagy EF Core `.Skip(5000).Take(50)`) a PostgreSQL-nek minden egyes kérésnél **végig kell olvasnia és el kell dobnia** az első 5000 sort, csak utána adhatja vissza a következő 50-et:
+- Minél mélyebb oldalra lapozunk, annál több felesleges munkát végez az adatbázis (**O(n)**).
+- Ha közben új sorok érkeznek vagy törlődnek, az `OFFSET` elcsúszik, így sorok kimaradhatnak vagy duplán jelenhetnek meg.
+
+A **Keyset (kurzoros) lapozás** ehelyett az előző oldal utolsó elemének pozícióját adja át (`afterPosition`):
+```sql
+SELECT ...
+FROM "ExamResults"
+WHERE "ExamSessionId" = @sessionId
+  AND "Position" > @afterPosition
+ORDER BY "Position"
+LIMIT @pageSizePlusOne;
+```
+Ez közvetlenül kihasználja az 1. lépésben létrehozott **`(ExamSessionId, Position)` kompozit B-tree indexet**: az adatbázis egyetlen indexkereséssel (**O(log n)**) rögtön a `@afterPosition` utáni első sorra ugrik, és csak `@pageSize + 1` sort olvas be.
+
+### 2. Miért kérünk le `pageSize + 1` sort `COUNT(*)` helyett?
+A lapozott válaszban (`KeysetPageResponse<T>`) jelezni kell, hogy van-e következő oldal (`HasMore`) és mi a következő kurzor (`NextAfterPosition`). Ha ezt külön `SELECT COUNT(*) ...` lekérdezéssel számolnánk ki, minden lapozás **két** adatbázis-lekérdezést jelentene, és nagy/szűrt táblán a `COUNT(*)` kifejezetten drága.
+
+A `pageSize + 1` trükk sokkal olcsóbb:
+- Ha a lekérdezés legfeljebb `pageSize` sort ad vissza → biztosan az utolsó oldalon vagyunk (`HasMore = false`, `NextAfterPosition = null`).
+- Ha `pageSize + 1` sor jön vissza → tudjuk, hogy van még adat (`HasMore = true`), eldobjuk az extra utolsó sort, és `NextAfterPosition = items[^1].Position`.
+
+### 3. Miért fontos a `CultureInfo.InvariantCulture` a CSV beolvasásnál?
+A `data/2023.csv`–`2025.csv` fájlokban a `Scor_Ponderat` oszlop **tizedespontot** használ (pl. `699.850281`). Ha `double.TryParse(...)` híváskor nem adunk meg kultúrát, az aktuális gép/OS nyelvi beállítása (`CurrentCulture`) érvényesül:
+- Magyar vagy román területi beállításnál a tizedeselválasztó a **vessző**, ezért a `"699.850281"` értelmezése hibára futna vagy rossz számot adna!
+- A **`CultureInfo.InvariantCulture`** biztosítja, hogy a parser minden gépen, Docker konténerben és szerveren azonosan, tizedesponttal értelmezze a számokat.
+
+### 4. Miért kapcsoljuk ki az `AutoDetectChangesEnabled`-et tömeges beszúrásnál?
+A 3 évnyi CSV összesen közel **19 000 sor** (`5733` + `6243` + `6956`). Alapértelmezés szerint az EF Core `AddRange(...)` hívása minden egyes entitás hozzáadásakor lefuttatja a `DetectChanges()` műveletet a `ChangeTracker`-ben már lévő összes entitáson — ez nagy kötegnél négyzetesen (**O(n²)**) belassulhat.
+- **`db.ChangeTracker.AutoDetectChangesEnabled = false`** egy `try/finally` blokkban kikapcsolja ezt a felesleges ellenőrzést, így a tömeges `INSERT` nagyságrendekkel gyorsabb.
+- **`2000` soros batch-ekben** hívjuk a `SaveChangesAsync`-et, és minden batch után **`db.ChangeTracker.Clear()`**-t futtatunk, hogy a memória- és CPU-használat alacsony maradjon.
+- A `finally` ág garantálja, hogy kivétel esetén is visszaálljon az eredeti beállítás.
+
+### 5. Idempotencia és biztonságos CSV feldolgozás
+- A `CsvResultParser` egy nulla külső függőségű, saját segédosztály: kezeli az idézőjelek közti vesszőket (pl. a `2023.csv` két sorában a jelölt neve tartalmaz vesszőt: `"BALOGH DE MANKO-BÜK C.P.F.M. AXEL, PAUL, LOUIS"`), levágja a felesleges szóközöket és idézőjeleket, beállítja az `IsAnonymous` flaget (`"cerere anonimat"`), a `source_file` oszlopot pedig figyelmen kívül hagyja.
+- A `DbSeeder` csak akkor importálja az adott év CSV-jét, ha a fájl létezik ÉS még nincs egyetlen `ExamResult` sor sem ahhoz a `session.Id`-hez (így többszöri újraindítás sem duplikál).
+- A `POST /api/sessions/{sessionId}/results/import` végpont ellenőriz minden `CompetitionNumber`-t a már létezők (és a fájlon belüli korábbi sorok) ellen, a duplikátumokat biztonságosan átugorja, és visszaadja az `ImportedCount` / `SkippedCount` értékeket.
+
+---
+
+## Védési kérdések és jó válaszok (3. lépés)
+
+**1. Miért jobb a Keyset pagination a hagyományos `OFFSET` / `Skip()` lapozásnál?**
+> Az `OFFSET` minden kéréskor beolvassa és eldobja az előző sorokat, így a mély oldalak lineárisan lassulnak, és adatváltozásnál csúszhatnak. A Keyset pagination a `WHERE Position > @afterPosition ORDER BY Position LIMIT N+1` lekérdezéssel közvetlenül a `(ExamSessionId, Position)` kompozit indexre támaszkodik, így nagy táblán is stabilan gyors (O(log n)).
+
+**2. Miért `pageSize + 1` sort kérsz le a `HasMore` kiszámításához külön `COUNT(*)` helyett?**
+> A `COUNT(*)` egy külön, gyakran költséges lekérdezést indítana minden lapozásnál. A `pageSize + 1` trükkel egyetlen SQL hívásból kiderül, van-e még következő oldal: ha `pageSize + 1` sor érkezik, eldobjuk az utolsót és `HasMore = true`.
+
+**3. Mi történik, ha nem állítod át a `CultureInfo.InvariantCulture`-t vagy nem kapcsolod ki az `AutoDetectChangesEnabled`-et?**
+> `InvariantCulture` nélkül magyar/román rendszerbeállításon a tizedespontos `Scor_Ponderat` értékek hibásan vagy sikertelenül parse-olódnának. `AutoDetectChangesEnabled = false` és batch-elés nélkül pedig az EF Core minden beszúrt sornál újra átvizsgálná a követett entitásokat, ami ~19 000 sornál jelentősen lelassítaná az indulási importot.

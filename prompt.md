@@ -1,49 +1,49 @@
-We are building **ReziHub** (.NET 10 Web API) across 8 separate chats. This is **Step 2 of 8**.
-First, read `docs/PROGRESS.md` to load the architecture rules and current state. Only read existing source files that you directly need to modify or reference.
+We are building **ReziHub** (.NET 10 Web API) across 8 separate chats. This is **Step 3 of 8**.
+First, read `docs/PROGRESS.md` to load the architecture rules, detected CSV delimiter/headers, and current state. Only read existing source files that you directly need to modify or reference.
 
-### Step 2 Tasks (ONLY do these now)
+### Step 3 Tasks (ONLY do these now)
 
-1. **Custom CQRS & Mediator (`src/ReziHub.Api/Common/Mediator/`):**
-   - No third-party packages (no MediatR). Keep it ~30–50 lines total, easy to explain orally:
-     - `IRequest<TResponse>`
-     - `ICommand<TResponse> : IRequest<TResponse>` and `IQuery<TResponse> : IRequest<TResponse>` (explicit CQRS separation)
-     - `IRequestHandler<in TRequest, TResponse> where TRequest : IRequest<TResponse>` with `Task<TResponse> HandleAsync(TRequest request, CancellationToken ct)`
-     - `IMediator` with `Task<TResponse> SendAsync<TResponse>(IRequest<TResponse> request, CancellationToken ct = default)`
-     - `Mediator` implementation resolving `IRequestHandler<,>` dynamically via `IServiceProvider` and invoking `HandleAsync`.
-     - Extension method `AddCustomMediator(this IServiceCollection services, Assembly assembly)` registering `IMediator` and all `IRequestHandler<,>` classes as Scoped. Register it in `Program.cs`.
+1. **Shared CSV Result Parser (`src/ReziHub.Api/Infrastructure/CsvResultParser.cs`):**
+   - Create a small, clean, zero-dependency static parser using the exact delimiter and columns recorded in `docs/PROGRESS.md` (`Pozitie`, `Nr_Concurs`, `Judet`, `Nume_Prenume`, `Scor_Simplu`, `Scor_Ponderat`, `source_file`).
+   - Parse `Stream` with UTF-8 encoding and `CultureInfo.InvariantCulture` (for `double` `WeightedScore`).
+   - Trim whitespace and surrounding quotes if present; skip empty or malformed lines safely (count skipped lines).
+   - Set `IsAnonymous = true` if `Nume_Prenume` contains `"cerere anonimat"` (case-insensitive).
+   - Ignore `source_file` (not stored in DB).
 
-2. **Sessions Feature (`src/ReziHub.Api/Features/Sessions/`):**
-   - Vertical Slice files (DTOs + Queries/Commands + Handlers + `SessionsController`):
-   - `GetSessionsQuery` (`AsNoTracking`, ordered by `Year` descending).
-   - `GetSessionByIdQuery` (returns `SessionDto?`).
-   - `CreateSessionCommand` (validates `Year` between 2000–2100, `MaxScore > 0`, non-empty `Domain`; returns conflict if `Year` already exists).
-   - `SessionsController` (`[Route("api/sessions")]`) using `IMediator` ONLY (never inject `AppDbContext` into controllers):
-     - `GET /api/sessions` -> `200 OK`
-     - `GET /api/sessions/{id:int}` -> `200 OK` or `404 NotFound`
-     - `POST /api/sessions` -> `201 Created` (`CreatedAtAction`), `400 BadRequest`, or `409 Conflict`
+2. **Startup Seeding for 2023–2025 CSVs (update `src/ReziHub.Api/Infrastructure/DbSeeder.cs`):**
+   - For each seeded session (`2023`, `2024`, `2025`), look for `Path.Combine(AppContext.BaseDirectory, "data", $"{session.Year}.csv")`.
+   - Keep it strictly idempotent: only import if the file exists AND `ExamResults` has no rows yet for that `session.Id`.
+   - For fast bulk insert (~15k–20k rows total), temporarily set `db.ChangeTracker.AutoDetectChangesEnabled = false` in a `try/finally` block and insert in batches of 2000 rows per `SaveChangesAsync`.
+   - After importing, if `MaxScore` differs from the actual max `SimpleScore` in the imported rows, update `session.MaxScore`.
 
-3. **Openings Feature (`src/ReziHub.Api/Features/Openings/`):**
-   - `GetOpeningsQuery(int ExamSessionId, string? TrainingCenter, string? OpeningType, bool OnlyAvailable = false)`:
-     - Checks session exists; filters openings with `AsNoTracking`, ordered by `SpecialtyName`, `TrainingCenter`.
-   - `CreateOpeningCommand(int ExamSessionId, string SpecialtyName, string TrainingCenter, string OpeningType, int TotalSlots)`:
-     - Checks session exists (`404`); validates `OpeningType` is `"Loc"` or `"Post"` and `TotalSlots > 0` (`400`); sets `RemainingSlots = TotalSlots`.
-   - `OpeningsController` (`[Route("api/sessions/{sessionId:int}/openings")]`) using `IMediator` ONLY:
-     - `GET /api/sessions/{sessionId:int}/openings` -> `200 OK` or `404 NotFound`
-     - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created`, `400 BadRequest`, or `404 NotFound`
-   - Note: Do NOT add authentication yet (API key auth comes in Step 5).
+3. **Results Feature with Keyset Pagination (`src/ReziHub.Api/Features/Results/`):**
+   - Vertical Slice files (DTOs + Queries/Commands + Handlers + `ResultsController`), strictly using `IMediator` (never inject `AppDbContext` into controllers):
+   - **`KeysetPageResponse<T>`** (can live in `Common/` or `Features/Results/`): `IReadOnlyList<T> Items`, `int PageSize`, `int? NextAfterPosition`, `bool HasMore`.
+   - **`GetResultsQuery(int ExamSessionId, int? AfterPosition, int PageSize = 50, string? County = null, int? MinScore = null)`**:
+     - Validate `PageSize` (clamp or reject outside `1..200`, return `400` if invalid; return `404` if session doesn't exist).
+     - **TRUE Keyset Pagination (NO `.Skip()` / NO SQL `OFFSET`):**
+       - Start from `AsNoTracking().Where(r => r.ExamSessionId == query.ExamSessionId)`.
+       - Apply optional `County` (trimmed, uppercase match) and `MinScore` (`r.SimpleScore >= minScore`) filters.
+       - If `AfterPosition.HasValue`, apply `.Where(r => r.Position > AfterPosition.Value)`.
+       - Order by `.OrderBy(r => r.Position)` (uses the `(ExamSessionId, Position)` composite index).
+       - Fetch `.Take(pageSize + 1)` rows to detect `HasMore` without an extra `COUNT(*)` query. If count > `pageSize`, drop the extra item, set `HasMore = true`, and set `NextAfterPosition = items[^1].Position`.
+   - **`GetResultByCompetitionNumberQuery(int ExamSessionId, int CompetitionNumber)`**:
+     - Returns `ExamResultDto?` (`404` if session or candidate not found).
+   - **`ImportResultsCommand(int ExamSessionId, Stream CsvStream)`**:
+     - Checks session exists (`404`); parses stream via `CsvResultParser`; skips rows whose `CompetitionNumber` already exists in that session; bulk inserts new rows; updates `session.MaxScore` if a higher score was imported; returns `ImportResultsResponse(int ImportedCount, int SkippedCount)`.
+   - **`ResultsController`** (`[Route("api/sessions/{sessionId:int}/results")]`):
+     - `GET /api/sessions/{sessionId:int}/results` -> `200 OK`, `400 BadRequest`, `404 NotFound`
+     - `GET /api/sessions/{sessionId:int}/results/{competitionNumber:int}` -> `200 OK`, `404 NotFound`
+     - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK`, `400 BadRequest`, `404 NotFound`
+   - Note: Do NOT add Output Caching or API Key auth yet (Steps 4 and 5).
 
-4. **Idempotent Startup Seeder (`src/ReziHub.Api/Infrastructure/DbSeeder.cs`):**
-   - Create a simple static/scoped seeder invoked at app startup (after `EnsureCreated`/pending migrations check or just querying existing tables safely):
-     - Seed the 3 real exam sessions if `ExamSessions` is empty:
-       - `2023` (`2023-11-19`, `"Medicina"`, `MaxScore: 936`)
-       - `2024` (`2024-11-17`, `"Medicina"`, `MaxScore: 937`)
-       - `2025` (`2025-11-16`, `"Medicina"`, `MaxScore: 944`)
-     - Seed ~15 realistic Romanian `ResidencyOpening` rows for the `2025` session (mix of `"Loc"` and `"Post"` across `Cluj-Napoca`, `Bucuresti`, `Targu Mures`, `Iasi`, `Timisoara`, e.g. `Cardiologie`, `Dermatovenerologie`, `Radiologie - imagistica medicala`, `Medicina de familie`, `Chirurgie generala`, `Pediatrie`, `Neurologie`, `Psihiatrie`) if `ResidencyOpenings` is empty.
-   - Do NOT import CSV results yet (that is Step 3).
+4. **Update Markdown docs (`docs/`):**
+   - **`docs/PROGRESS.md`** (English, concise): mark Step 3 done, update folder tree, document `CsvResultParser`, `DbSeeder` CSV auto-import, `ResultsController` endpoints, `KeysetPageResponse<T>` shape, and set next step to **Step 4: F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching**.
+   - **`docs/LEARNING_GUIDE.md`** (Hungarian, append new section): add **"3. lépés – CSV importálás és Keyset Pagination (kurzoros lapozás)"** explaining:
+     - Miért lassul le a hagyományos `OFFSET` / `Skip()` lapozás nagy táblákon, és hogyan használja ki a Keyset pagination (`WHERE Position > @afterPosition ORDER BY Position LIMIT N+1`) a korábban létrehozott `(ExamSessionId, Position)` kompozit indexet.
+     - Miért kérünk le `pageSize + 1` sort a felesleges `COUNT(*)` lekérdezés helyett.
+     - Miért fontos az `InvariantCulture` a tizedespontos `Scor_Ponderat` beolvasásánál, és miért kapcsoljuk ki az `AutoDetectChangesEnabled`-et tömeges beszúrásnál.
+     - 3 rövid "Védési kérdés + jó válasz" tipp a Keyset paginationről és a tömeges importról.
 
-5. **Update Markdown docs (`docs/`):**
-   - **`docs/PROGRESS.md`** (English, concise): mark Step 2 done, update folder tree, document Mediator interfaces/DI registration, all implemented endpoints + status codes, `DbSeeder` behavior, and set next step to **Step 3: CSV import (`2023-2025`) + Results endpoints with Keyset pagination**.
-   - **`docs/LEARNING_GUIDE.md`** (Hungarian, append new section): add **"2. lépés – CQRS, saját Mediator minta és REST alapelvek"** explaining why we separate `ICommand` and `IQuery`, how our custom `Mediator` resolves handlers via DI (no magic!), why controllers never inject `AppDbContext`, why `AsNoTracking()` matters on read queries, and REST status codes (`200`, `201`, `400`, `404`, `409`). Add 3 short "Védési kérdés + jó válasz" Q&As.
-
-6. **Verify:**
+5. **Verify:**
    - Run `dotnet build` and ensure 0 errors/warnings.

@@ -79,6 +79,90 @@ public static class DbSeeder
 
             await db.SaveChangesAsync(ct);
         }
+
+        await SeedExamResultsAsync(db, ct);
+    }
+
+    private static async Task SeedExamResultsAsync(AppDbContext db, CancellationToken ct)
+    {
+        const int batchSize = 2000;
+
+        var sessions = await db.ExamSessions
+            .AsNoTracking()
+            .Where(s => s.Year == 2023 || s.Year == 2024 || s.Year == 2025)
+            .OrderBy(s => s.Year)
+            .ToListAsync(ct);
+
+        foreach (var session in sessions)
+        {
+            var csvPath = Path.Combine(AppContext.BaseDirectory, "data", $"{session.Year}.csv");
+            if (!File.Exists(csvPath))
+            {
+                continue;
+            }
+
+            var hasResults = await db.ExamResults
+                .AsNoTracking()
+                .AnyAsync(r => r.ExamSessionId == session.Id, ct);
+
+            if (hasResults)
+            {
+                continue;
+            }
+
+            await using var stream = File.OpenRead(csvPath);
+            var parsed = await CsvResultParser.ParseAsync(stream, ct);
+            if (!parsed.HasValidHeader || parsed.Rows.Count == 0)
+            {
+                continue;
+            }
+
+            var maxSimpleScore = parsed.Rows[0].SimpleScore;
+            var entities = new List<ExamResult>(parsed.Rows.Count);
+            foreach (var row in parsed.Rows)
+            {
+                if (row.SimpleScore > maxSimpleScore)
+                {
+                    maxSimpleScore = row.SimpleScore;
+                }
+
+                entities.Add(new ExamResult
+                {
+                    ExamSessionId = session.Id,
+                    Position = row.Position,
+                    CompetitionNumber = row.CompetitionNumber,
+                    CountyCode = row.CountyCode,
+                    CandidateName = row.CandidateName,
+                    IsAnonymous = row.IsAnonymous,
+                    SimpleScore = row.SimpleScore,
+                    WeightedScore = row.WeightedScore
+                });
+            }
+
+            var previousAutoDetect = db.ChangeTracker.AutoDetectChangesEnabled;
+            db.ChangeTracker.AutoDetectChangesEnabled = false;
+            try
+            {
+                for (var i = 0; i < entities.Count; i += batchSize)
+                {
+                    var count = Math.Min(batchSize, entities.Count - i);
+                    db.ExamResults.AddRange(entities.GetRange(i, count));
+                    await db.SaveChangesAsync(ct);
+                    db.ChangeTracker.Clear();
+                }
+            }
+            finally
+            {
+                db.ChangeTracker.AutoDetectChangesEnabled = previousAutoDetect;
+            }
+
+            if (session.MaxScore != maxSimpleScore)
+            {
+                var trackedSession = await db.ExamSessions.FirstAsync(s => s.Id == session.Id, ct);
+                trackedSession.MaxScore = maxSimpleScore;
+                await db.SaveChangesAsync(ct);
+            }
+        }
     }
 
     private static ResidencyOpening NewOpening(
