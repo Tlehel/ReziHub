@@ -10,7 +10,7 @@ open System.Reflection
 [<assembly: System.Reflection.AssemblyCompanyAttribute("ReziHub.Analytics.FSharp")>]
 [<assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")>]
 [<assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")>]
-[<assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d12e864e3009b30888dc89b183fa5d32a9b435bb")>]
+[<assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4a76f18728c3a59a8f04d1c6ca0c963119809b8e")>]
 [<assembly: System.Reflection.AssemblyProductAttribute("ReziHub.Analytics.FSharp")>]
 [<assembly: System.Reflection.AssemblyTitleAttribute("ReziHub.Analytics.FSharp")>]
 [<assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")>]

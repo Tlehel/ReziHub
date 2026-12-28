@@ -14,13 +14,16 @@
 - [x] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
 - [x] **Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI
 - [x] **Step 7:** 10+ automated xUnit tests
-- [ ] **Step 8:** Multi-stage Dockerfile + final README.md
+- [x] **Step 8:** Multi-stage Dockerfile + final README.md (8/8 complete)
 
 ## Current Folder Tree (excluding `bin/`, `obj/`)
 ```text
 ReziHub/
+├── Dockerfile
+├── .dockerignore
 ├── docker-compose.yml
 ├── ReziHub.slnx
+├── README.md
 ├── data/
 │   ├── 2023.csv
 │   ├── 2024.csv
@@ -112,8 +115,10 @@ CSVs copied via:
 ```
 
 ## Database & Configuration
-- **Docker:** `docker-compose.yml` runs `postgres:17-alpine` as container `rezihub-db`, port `5433:5432` (host port `5433` to avoid conflict with local PostgreSQL 13 on `5432`), db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`.
-- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json` (uses `Port=5433;`).
+- **Docker Compose (full stack):** `docker-compose.yml` defines two services:
+  - `db`: `postgres:17-alpine`, container `rezihub-db`, host port `5433:5432` (avoids local PostgreSQL 13 on `5432`), db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`, healthcheck `pg_isready -U rezihub -d rezihub`.
+  - `api`: built from repo root `Dockerfile` (multi-stage `sdk:10.0` -> `aspnet:10.0`, includes `data/*.csv`, non-root `USER $APP_UID`), container `rezihub-api`, port `8080:8080`, `depends_on: db: condition: service_healthy`, `ASPNETCORE_ENVIRONMENT=Development`, and `ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=rezihub;Username=rezihub;Password=rezihub_dev_password` (**internal** Docker network address `db:5432`, NOT host port `5433`).
+- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json` (kept on `Host=localhost;Port=5433;` for running `dotnet run` directly on the host).
 - **Registration:** `AddDbContext<AppDbContext>(options => options.UseNpgsql(...))` in `Program.cs`.
 - **Migrations:** `dotnet ef` is not installed yet on this machine; create `InitialCreate` once installed (see commands reported at end of Step 1).
 
@@ -246,5 +251,5 @@ public sealed record KeysetPageResponse<T>(
   - `MediatorTests.cs` (2 methods, real `ServiceCollection` + `AddCustomMediator`): registered handler dispatch and `InvalidOperationException` for missing handler.
   - `ResultsAndAllocationHandlerTests.cs` (5 methods, SQLite `:memory:`): keyset pagination without overlap (`HasMore`, `NextAfterPosition`, `County` filter), duplicate session year conflict, below-threshold allocation rejection, valid allocation + atomic `RemainingSlots` decrement, and already-allocated / full-opening conflicts.
 
-## Next Step
-**Step 8:** Multi-stage Dockerfile + final README.md.
+## Status
+All 8 steps completed. See `README.md` for run instructions and endpoint overview (official 100-point rubric descriptions/per-item weights still need to be filled in from the external rubric PDF).
