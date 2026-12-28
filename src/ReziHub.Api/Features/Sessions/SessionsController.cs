@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ReziHub.Api.Common.Mediator;
 
@@ -21,6 +22,7 @@ public sealed class SessionsController(IMediator mediator) : ControllerBase
         return session is null ? NotFound() : Ok(session);
     }
 
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult<SessionDto>> Create([FromBody] CreateSessionRequest request, CancellationToken ct)
     {

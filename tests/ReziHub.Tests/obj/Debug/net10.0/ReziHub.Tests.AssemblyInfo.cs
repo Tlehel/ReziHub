@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ReziHub.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7669a0463ef305f34783510ea4fab51cfc7e5320")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4fdeb4e61a201766e065a6de5775e6397d9a3e72")]
 [assembly: System.Reflection.AssemblyProductAttribute("ReziHub.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ReziHub.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

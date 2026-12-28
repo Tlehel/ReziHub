@@ -11,8 +11,8 @@
 - [x] **Step 2:** Custom Mediator/CQRS + Sessions & Openings + idempotent `DbSeeder`
 - [x] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
 - [x] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
-- [ ] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
-- [ ] **Step 6:** API hardening / additional features
+- [x] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
+- [ ] **Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI
 - [ ] **Step 7:** F# analytics integration (`ReziHub.Analytics.FSharp`)
 - [ ] **Step 8:** Tests & final polish
 
@@ -38,6 +38,13 @@ ReziHub/
 │       │       ├── Mediator.cs
 │       │       └── MediatorExtensions.cs
 │       ├── Features/
+│       │   ├── Allocations/
+│       │   │   ├── AllocationDtos.cs
+│       │   │   ├── AllocationsController.cs
+│       │   │   ├── CreateAllocation.cs
+│       │   │   ├── DeleteAllocation.cs
+│       │   │   ├── GetAllocationById.cs
+│       │   │   └── GetAllocationsBySession.cs
 │       │   ├── Openings/
 │       │   │   ├── CreateOpening.cs
 │       │   │   ├── GetOpenings.cs
@@ -61,6 +68,9 @@ ReziHub/
 │       │       └── StatisticsController.cs
 │       ├── Infrastructure/
 │       │   ├── AppDbContext.cs
+│       │   ├── Auth/
+│       │   │   ├── ApiKeyAuthenticationHandler.cs
+│       │   │   └── ApiKeyHasher.cs
 │       │   ├── CsvResultParser.cs
 │       │   ├── DbSeeder.cs
 │       │   └── Entities/
@@ -131,22 +141,34 @@ No third-party Mediator library; plain C# + DI.
 - `IMediator` / `Mediator` — resolves `IRequestHandler<requestType, TResponse>` via `IServiceProvider.GetRequiredService` and invokes `HandleAsync` (unwraps `TargetInvocationException` via `ExceptionDispatchInfo`).
 - `services.AddCustomMediator(typeof(Program).Assembly)` (in `Program.cs`) — registers `IMediator` and all concrete `IRequestHandler<,>` implementations in the assembly as `Scoped`.
 
+## API Key Authentication (`src/ReziHub.Api/Infrastructure/Auth/`)
+- **Scheme:** `"ApiKey"` (`ApiKeyAuthenticationHandler.SchemeName`), header `"X-Api-Key"` (`ApiKeyAuthenticationHandler.HeaderName`).
+- **Hashing:** `ApiKeyHasher.Hash(string rawKey)` computes lowercase hex SHA-256 (`SHA256.HashData` + `Convert.ToHexStringLower`). Raw keys are never stored in the database.
+- **Validation (`ApiKeyAuthenticationHandler`):**
+  - Missing/empty `X-Api-Key` header -> `AuthenticateResult.NoResult()`.
+  - Hashes incoming key, queries `AppDbContext.ApiKeys` (`AsNoTracking`) for `IsActive && KeyHash == computedHash`, verifies equality with `CryptographicOperations.FixedTimeEquals`.
+  - Valid -> `ClaimsPrincipal` with `ClaimTypes.Name = OwnerName` and `Claim("api_key_id", Id.ToString())`.
+  - Invalid/inactive -> `AuthenticateResult.Fail("Invalid or inactive API key.")`.
+- **Pipeline (`Program.cs`):** `AddAuthentication("ApiKey").AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>("ApiKey", _ => { })` + `AddAuthorization()`; `app.UseAuthentication()` runs immediately before `app.UseAuthorization()`.
+- **Seeded Dev Key (`DbSeeder`, Development only):** when `IHostEnvironment.IsDevelopment()` and `ApiKeys` is empty, seeds `OwnerName = "LocalDev"`, `IsActive = true`, hashed value of **`rezihub-dev-key-2026`** (header: `X-Api-Key: rezihub-dev-key-2026`). Not seeded outside Development.
+
 ## Implemented Endpoints (Controllers inject `IMediator` ONLY)
-- **Sessions** (`api/sessions`, `SessionsController`):
+- **Public (`GET`):**
   - `GET /api/sessions` -> `200 OK` (`GetSessionsQuery`, `AsNoTracking`, ordered by `Year` desc)
   - `GET /api/sessions/{id:int}` -> `200 OK` | `404 NotFound` (`GetSessionByIdQuery`, `AsNoTracking`)
-  - `POST /api/sessions` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `409 Conflict` (`CreateSessionCommand`: `Year` 2000–2100, `MaxScore > 0`, non-empty `Domain` <= 100 chars, unique `Year`)
-- **Openings** (`api/sessions/{sessionId:int}/openings`, `OpeningsController`):
   - `GET /api/sessions/{sessionId:int}/openings?trainingCenter=&openingType=&onlyAvailable=false` -> `200 OK` | `404 NotFound` (`GetOpeningsQuery`, verifies session exists, `AsNoTracking`, ordered by `SpecialtyName`, `TrainingCenter`)
-  - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
-- **Results** (`api/sessions/{sessionId:int}/results`, `ResultsController`):
   - `GET /api/sessions/{sessionId:int}/results?afterPosition=&pageSize=50&county=&minScore=` -> `200 OK` (`KeysetPageResponse<ExamResultDto>`) | `400 BadRequest` (`pageSize` outside `1..200`) | `404 NotFound` (`GetResultsQuery`: `AsNoTracking`, true keyset pagination via `Position > afterPosition`, `OrderBy(Position)`, `Take(pageSize + 1)` — no `Skip`/`OFFSET`, no `COUNT(*)`)
   - `GET /api/sessions/{sessionId:int}/results/{competitionNumber:int}` -> `200 OK` (`ExamResultDetailDto`, enriched with `Passed`, `ScoreBand`, `Percentile` from `ScoringEngine`) | `404 NotFound` (`GetResultByCompetitionNumberQuery`, `AsNoTracking`, uses `(ExamSessionId, CompetitionNumber)` index)
-  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher; evicts `"statistics"` output cache tag via `IOutputCacheStore` when `ImportedCount > 0`)
-- **Statistics & Chances** (`api/sessions/{sessionId:int}`, `StatisticsController`):
   - `GET /api/sessions/{sessionId:int}/statistics` -> `200 OK` (`SessionStatistics`) | `404 NotFound` (`GetSessionStatisticsQuery`, `AsNoTracking` minimal projection -> `ScoringEngine.ComputeStatistics`, `[OutputCache(PolicyName = "StatisticsPolicy")]`)
   - `GET /api/sessions/{sessionId:int}/chances?score=...&center=...` -> `200 OK` (`ChanceAssessment[]`) | `400 BadRequest` (`score < 0`) | `404 NotFound` (`GetAdmissionChancesQuery`, `AsNoTracking`, optional case-insensitive `TrainingCenter` filter -> `ScoringEngine.EvaluateChances`)
-- Auth is intentionally not added yet.
+  - `GET /api/allocations/{id:int}` -> `200 OK` (`AllocationDto`) | `404 NotFound` (`GetAllocationByIdQuery`, `AsNoTracking`)
+  - `GET /api/allocations?sessionId=...` -> `200 OK` (`IReadOnlyList<AllocationDto>`, ordered by `Position`) | `404 NotFound` if session missing (`GetAllocationsBySessionQuery`, `AsNoTracking`)
+- **Protected (`[Authorize]`, requires valid `X-Api-Key`):**
+  - `POST /api/sessions` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `401 Unauthorized` | `409 Conflict` (`CreateSessionCommand`: `Year` 2000–2100, `MaxScore > 0`, non-empty `Domain` <= 100 chars, unique `Year`)
+  - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `401 Unauthorized` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
+  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `401 Unauthorized` | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher; evicts `"statistics"` output cache tag via `IOutputCacheStore` when `ImportedCount > 0`)
+  - `POST /api/allocations` -> `201 Created` (`CreatedAtAction` -> `GetById`) | `400 BadRequest` (different sessions or score below F# `ScoringEngine.PassingThreshold`) | `401 Unauthorized` | `404 NotFound` (missing result or opening) | `409 Conflict` (already allocated, no remaining slots, or Postgres `23505` unique violation) (`CreateAllocationCommand`: DB transaction + atomic `ExecuteUpdateAsync` decrement with `RemainingSlots > 0`)
+  - `DELETE /api/allocations/{id:int}` -> `204 No Content` | `401 Unauthorized` | `404 NotFound` (`DeleteAllocationCommand`: DB transaction removes allocation and atomically increments `RemainingSlots` where `RemainingSlots < TotalSlots`)
 
 ## F# Analytics Module (`src/ReziHub.Analytics.FSharp/ScoringEngine.fs`)
 Pure functional module (no side effects, C#-friendly records and plain arrays):
@@ -189,10 +211,11 @@ public sealed record KeysetPageResponse<T>(
 ## Startup Seeder (`src/ReziHub.Api/Infrastructure/DbSeeder.cs`)
 - Invoked at startup via `await DbSeeder.SeedAsync(app.Services);` in `Program.cs`.
 - Runs `MigrateAsync()` if EF migrations exist, otherwise falls back to `EnsureCreatedAsync()` (note: drop/recreate dev DB before first `dotnet ef database update` if `EnsureCreated` created the schema).
+- Idempotently seeds 1 dev `ApiKey` (`OwnerName = "LocalDev"`, hashed `"rezihub-dev-key-2026"`, `IsActive = true`) **only** when `IHostEnvironment.IsDevelopment()` and `ApiKeys` is empty.
 - Idempotently seeds `ExamSessions` (only when empty): `2023` (`2023-11-19`, `"Medicina"`, `936`), `2024` (`2024-11-17`, `"Medicina"`, `937`), `2025` (`2025-11-16`, `"Medicina"`, `944`).
 - Idempotently seeds 15 realistic Romanian `ResidencyOpenings` for the `2025` session (only when empty), mixing `"Loc"` (9) and `"Post"` (6) across `Cluj-Napoca`, `Bucuresti`, `Targu Mures`, `Iasi`, and `Timisoara`.
 - Idempotently imports `data/{year}.csv` from `AppContext.BaseDirectory` for `2023`–`2025` (only if the file exists AND `ExamResults` has no rows for that `session.Id`). Total ~18.9k rows (`5733` + `6243` + `6956`).
 - Bulk inserts in batches of `2000` rows per `SaveChangesAsync` with `AutoDetectChangesEnabled = false` inside `try/finally` (plus `ChangeTracker.Clear()` per batch), and updates `session.MaxScore` if it differs from the imported max `SimpleScore`.
 
 ## Next Step
-**Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție).
+**Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI.

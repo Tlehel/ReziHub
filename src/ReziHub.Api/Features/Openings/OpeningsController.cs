@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ReziHub.Api.Common.Mediator;
 
@@ -24,6 +25,7 @@ public sealed class OpeningsController(IMediator mediator) : ControllerBase
             : Ok(openings);
     }
 
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult<OpeningDto>> Create(
         int sessionId,

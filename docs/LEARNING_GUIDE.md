@@ -245,3 +245,47 @@ A `GET /api/sessions/{sessionId}/statistics` végpont minden hívásnál több e
 
 **3. Hogyan akadályozod meg, hogy az Output Cache elavult statisztikát adjon vissza új eredmények importálása után?**
 > A `"StatisticsPolicy"` minden cache-elt statisztika választ a `"statistics"` tag-gel lát el (10 perces lejárat mellett). Amint a `ResultsController` sikeresen importál legalább egy új sort (`ImportedCount > 0`), meghívja az `IOutputCacheStore.EvictByTagAsync("statistics", ct)` metódust, amely azonnal érvényteleníti a régi bejegyzéseket.
+
+
+---
+
+## 5. lépés – API-kulcs autentikáció (SHA-256) és Repartiție foglalási tranzakciók
+
+### 1. Miért tárolunk SHA-256 hash-t a sima API-kulcs helyett, és mire jó a `FixedTimeEquals`?
+Az `ApiKeys` táblában **soha** nem mentjük el a nyers API-kulcsot (pl. `rezihub-dev-key-2026`), csak annak **`ApiKeyHasher.Hash(...)`** által számított kisbetűs hexadecimális **SHA-256 hash-ét**:
+- A SHA-256 egyirányú kriptográfiai hash függvény: ha az adatbázis tartalma véletlenül kiszivárog (pl. backup, SQL dump), a támadó nem tudja visszafejteni az eredeti kulcsot és nem tud vele hitelesíteni.
+- Bejövő kéréskor a `X-Api-Key` fejléc értékét újra hash-eljük, és a hash-t keressük meg a `KeyHash` unique indexen.
+- A **`CryptographicOperations.FixedTimeEquals(...)`** konstans idejű bájtonkénti összehasonlítást végez: a hagyományos `==` hamarabb visszatér az első eltérő karakternél, ami elméletben időzítéses támadással (*timing attack*) kihasználható lenne. A `FixedTimeEquals` minden karaktert végignéz, függetlenül attól, hol van az eltérés.
+
+### 2. Egyedi `AuthenticationHandler`, `401` vs `403`, és a middleware sorrend
+Az **`ApiKeyAuthenticationHandler`** az ASP.NET Core `AuthenticationHandler<AuthenticationSchemeOptions>` osztályból örököl (`"ApiKey"` séma, `"X-Api-Key"` fejléc):
+- Hiányzó vagy üres fejléc → **`AuthenticateResult.NoResult()`** (a kérés anonim marad; a publikus `GET` végpontok így zavartalanul működnek, a `[Authorize]` végpontoknál pedig a rendszer `401 Unauthorized`-dal elutasítja).
+- Hibás vagy inaktív kulcs → **`AuthenticateResult.Fail(...)`** (`401 Unauthorized`).
+- Érvényes kulcs → **`AuthenticateResult.Success(ticket)`** egy `ClaimsPrincipal`-lal (`ClaimTypes.Name = OwnerName`, `api_key_id`).
+
+A **`401 Unauthorized`** vs **`403 Forbidden`** különbség:
+- **`401 Unauthorized`:** nincs érvényes hitelesítés (nem tudjuk, ki a hívó — hiányzó, hibás vagy inaktív API-kulcs).
+- **`403 Forbidden`:** a hívó hitelesített (tudjuk, ki ő), de nincs jogosultsága az adott erőforráshoz/művelethez.
+
+A `Program.cs`-ben az **`app.UseAuthentication();`** hívásnak kötelezően meg kell előznie az **`app.UseAuthorization();`** hívást: először azonosítani kell a kérést (felépíteni a `HttpContext.User`-t), csak utána dönthet az autorizáció a `[Authorize]` attribútumokról.
+
+### 3. Tranzakció + unique index + feltételes csökkentés a dupla foglalás ellen
+A **repartiție** (helyfoglalás, `POST /api/allocations`) klasszikus versenyhelyzeti (*race condition*) probléma: két párhuzamos kérés ugyanazt a jelöltet vagy ugyanazt az utolsó szabad helyet próbálhatja lefoglalni. Háromszintű védelmet használunk:
+1. **Adatbázis tranzakció (`BeginTransactionAsync`):** a helyszám csökkentése és a `SpotAllocation` sor beszúrása együtt sikerül (`CommitAsync`) vagy együtt vonódik vissza (`RollbackAsync`).
+2. **Atomi, feltételes `RemainingSlots` csökkentés (`ExecuteUpdateAsync`):** a `WHERE Id = @id AND RemainingSlots > 0` frissítést maga a PostgreSQL hajtja végre egyetlen atomi SQL utasításként. Ha `0` sor módosult, már elfogyott a hely → rollback + **`409 Conflict`**.
+3. **Unique index a `ExamResultId` oszlopon (`AppDbContext`):** még ha két kérés egyszerre jut is túl az előzetes `AnyAsync` ellenőrzésen, a PostgreSQL unique constraint hibát dob (**SQL state `23505`**). A handler elkapja a `DbUpdateException`-t (`PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }`), visszagörgeti a tranzakciót (így a `RemainingSlots` is visszaugrik!), és **`409 Conflict`** választ ad.
+
+Törléskor (`DELETE /api/allocations/{id}`) szintén tranzakcióban töröljük a foglalást, majd a `RemainingSlots < TotalSlots` feltétellel növeljük vissza a szabad helyek számát, így sosem lépheti túl a `TotalSlots` értéket. Emellett a foglalás előtt az F# `ScoringEngine.PassingThreshold(session.MaxScore)` ellenőrzi a **60%-os román átmenő küszöböt** (`400 Bad Request`, ha alatta van).
+
+---
+
+## Védési kérdések és jó válaszok (5. lépés)
+
+**1. Miért nem tároljuk sima szövegként az API-kulcsokat az adatbázisban, és miért használunk `FixedTimeEquals`-t?**
+> Egyirányú SHA-256 hash tárolásával egy adatbázis-szivárgás esetén sem válnak ismertté a használható kulcsok. A `CryptographicOperations.FixedTimeEquals` konstans időben hasonlítja össze a hash-eket, így véd az időzítéses (*timing*) támadások ellen.
+
+**2. Miért kell az `app.UseAuthentication()` hívásnak az `app.UseAuthorization()` előtt lennie, és miért ad vissza a hiányzó kulcs `NoResult()`-ot?**
+> Az `UseAuthentication` állítja elő a `HttpContext.User` identitást, amire az `UseAuthorization` támaszkodik a `[Authorize]` ellenőrzéseknél; fordított sorrendben minden védett végpont elutasítaná az érvényes kulcsot is. A `NoResult()` azért kell, mert a publikus `GET` végpontokat fejléc nélkül is engedjük futni, míg a védett írási végpontokon az autorizáció `401 Unauthorized`-dal elutasítja az anonim kérést.
+
+**3. Hogyan akadályozod meg, hogy párhuzamos kérések negatívba vigyék a `RemainingSlots`-ot vagy kétszer foglaljanak ugyanannak a jelöltnek?**
+> Egy adatbázis tranzakción belül atomi `ExecuteUpdateAsync`-ot futtatunk `RemainingSlots > 0` feltétellel (ha `0` sor módosult → `409 Conflict`), a `SpotAllocations.ExamResultId` oszlopon pedig unique index van: ütközéskor a PostgreSQL `23505` hibát dob, amit elkapunk, visszagörgetjük a tranzakciót (a `RemainingSlots` csökkentéssel együtt), és `409 Conflict`-tal térünk vissza.

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using ReziHub.Api.Infrastructure.Auth;
 using ReziHub.Api.Infrastructure.Entities;
 
 namespace ReziHub.Api.Infrastructure;
@@ -17,6 +19,21 @@ public static class DbSeeder
         else
         {
             await db.Database.EnsureCreatedAsync(ct);
+        }
+
+        // Development-only API key seeding; never seed a hardcoded dev key in production.
+        var env = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
+        if (env.IsDevelopment() && !await db.ApiKeys.AnyAsync(ct))
+        {
+            db.ApiKeys.Add(new ApiKey
+            {
+                OwnerName = "LocalDev",
+                KeyHash = ApiKeyHasher.Hash("rezihub-dev-key-2026"),
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await db.SaveChangesAsync(ct);
         }
 
         if (!await db.ExamSessions.AnyAsync(ct))

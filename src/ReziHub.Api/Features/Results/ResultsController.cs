@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using ReziHub.Api.Common.Mediator;
@@ -45,6 +46,7 @@ public sealed class ResultsController(IMediator mediator, IOutputCacheStore cach
             : Ok(result);
     }
 
+    [Authorize]
     [HttpPost("import")]
     public async Task<ActionResult<ImportResultsResponse>> Import(
         int sessionId,
