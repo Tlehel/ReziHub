@@ -7,9 +7,22 @@ namespace ReziHub.Api.Features.Results;
 
 [ApiController]
 [Route("api/sessions/{sessionId:int}/results")]
+[Tags("Results")]
 public sealed class ResultsController(IMediator mediator, IOutputCacheStore cacheStore) : ControllerBase
 {
+    /// <summary>
+    /// Retrieves a keyset-paginated page of exam results ordered by position.
+    /// </summary>
+    /// <param name="sessionId">Exam session ID.</param>
+    /// <param name="afterPosition">Optional cursor returning results strictly after this position.</param>
+    /// <param name="pageSize">Number of items to return (1–200, default 50).</param>
+    /// <param name="county">Optional county code filter.</param>
+    /// <param name="minScore">Optional minimum simple score filter.</param>
+    /// <param name="ct">Cancellation token.</param>
     [HttpGet]
+    [ProducesResponseType(typeof(KeysetPageResponse<ExamResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<KeysetPageResponse<ExamResultDto>>> GetPage(
         int sessionId,
         [FromQuery] int? afterPosition,
@@ -31,7 +44,15 @@ public sealed class ResultsController(IMediator mediator, IOutputCacheStore cach
         };
     }
 
+    /// <summary>
+    /// Retrieves detailed exam result information for a candidate, enriched with F# pass status, score band, and percentile.
+    /// </summary>
+    /// <param name="sessionId">Exam session ID.</param>
+    /// <param name="competitionNumber">Candidate competition number within the session.</param>
+    /// <param name="ct">Cancellation token.</param>
     [HttpGet("{competitionNumber:int}")]
+    [ProducesResponseType(typeof(ExamResultDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ExamResultDetailDto>> GetByCompetitionNumber(
         int sessionId,
         int competitionNumber,
@@ -46,8 +67,19 @@ public sealed class ResultsController(IMediator mediator, IOutputCacheStore cach
             : Ok(result);
     }
 
+    /// <summary>
+    /// Imports candidate exam results from a CSV file and invalidates cached statistics when new rows are added. Requires a valid X-Api-Key header.
+    /// </summary>
+    /// <param name="sessionId">Exam session ID.</param>
+    /// <param name="file">CSV file containing official exam results.</param>
+    /// <param name="ct">Cancellation token.</param>
     [Authorize]
     [HttpPost("import")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ImportResultsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ImportResultsResponse>> Import(
         int sessionId,
         IFormFile? file,

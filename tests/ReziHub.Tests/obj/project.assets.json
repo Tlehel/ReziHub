@@ -650,6 +650,22 @@
           }
         }
       },
+      "Scalar.AspNetCore/3.6.0": {
+        "type": "package",
+        "compile": {
+          "lib/net10.0/Scalar.AspNetCore.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Scalar.AspNetCore.dll": {
+            "related": ".xml"
+          }
+        },
+        "frameworkReferences": [
+          "Microsoft.AspNetCore.App"
+        ]
+      },
       "xunit/2.9.3": {
         "type": "package",
         "dependencies": {
@@ -765,7 +781,8 @@
         "dependencies": {
           "Microsoft.AspNetCore.OpenApi": "10.0.12",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "10.0.4",
-          "ReziHub.Analytics.FSharp": "1.0.0"
+          "ReziHub.Analytics.FSharp": "1.0.0",
+          "Scalar.AspNetCore": "3.6.0"
         },
         "compile": {
           "bin/placeholder/ReziHub.Api.dll": {}
@@ -1644,6 +1661,23 @@
         "npgsql.entityframeworkcore.postgresql.10.0.4.nupkg.sha512",
         "npgsql.entityframeworkcore.postgresql.nuspec",
         "postgresql.png"
+      ]
+    },
+    "Scalar.AspNetCore/3.6.0": {
+      "sha512": "pgxaNOG0zXCKE7JpyiIAHUkfn/azr1X8WR3dDYMacfEmQvBLoj/+TZAtp2ShiyMMXzGtpuPaRqKVvpl7wc+t5A==",
+      "type": "package",
+      "path": "scalar.aspnetcore/3.6.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Scalar.AspNetCore.dll",
+        "lib/net10.0/Scalar.AspNetCore.xml",
+        "lib/net11.0/Scalar.AspNetCore.dll",
+        "lib/net11.0/Scalar.AspNetCore.xml",
+        "scalar.aspnetcore.3.6.0.nupkg.sha512",
+        "scalar.aspnetcore.nuspec"
       ]
     },
     "xunit/2.9.3": {

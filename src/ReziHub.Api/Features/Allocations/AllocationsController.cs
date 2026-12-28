@@ -6,9 +6,17 @@ namespace ReziHub.Api.Features.Allocations;
 
 [ApiController]
 [Route("api/allocations")]
+[Tags("Allocations")]
 public sealed class AllocationsController(IMediator mediator) : ControllerBase
 {
+    /// <summary>
+    /// Retrieves a single spot allocation by its ID.
+    /// </summary>
+    /// <param name="id">Allocation ID.</param>
+    /// <param name="ct">Cancellation token.</param>
     [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(AllocationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AllocationDto>> GetById(int id, CancellationToken ct)
     {
         var allocation = await mediator.SendAsync(new GetAllocationByIdQuery(id), ct);
@@ -17,7 +25,14 @@ public sealed class AllocationsController(IMediator mediator) : ControllerBase
             : Ok(allocation);
     }
 
+    /// <summary>
+    /// Lists all spot allocations for a given exam session ordered by candidate position.
+    /// </summary>
+    /// <param name="sessionId">Exam session ID.</param>
+    /// <param name="ct">Cancellation token.</param>
     [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<AllocationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<AllocationDto>>> GetBySession(
         [FromQuery] int sessionId,
         CancellationToken ct)
@@ -28,8 +43,18 @@ public sealed class AllocationsController(IMediator mediator) : ControllerBase
             : Ok(allocations);
     }
 
+    /// <summary>
+    /// Allocates a residency opening slot to an eligible candidate inside an atomic transaction. Requires a valid X-Api-Key header.
+    /// </summary>
+    /// <param name="request">Candidate result ID and target opening ID.</param>
+    /// <param name="ct">Cancellation token.</param>
     [Authorize]
     [HttpPost]
+    [ProducesResponseType(typeof(AllocationDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AllocationDto>> Create(
         [FromBody] CreateAllocationRequest request,
         CancellationToken ct)
@@ -50,8 +75,16 @@ public sealed class AllocationsController(IMediator mediator) : ControllerBase
         };
     }
 
+    /// <summary>
+    /// Removes a spot allocation and restores the opening's remaining slot count atomically. Requires a valid X-Api-Key header.
+    /// </summary>
+    /// <param name="id">Allocation ID to delete.</param>
+    /// <param name="ct">Cancellation token.</param>
     [Authorize]
     [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
         var deleted = await mediator.SendAsync(new DeleteAllocationCommand(id), ct);

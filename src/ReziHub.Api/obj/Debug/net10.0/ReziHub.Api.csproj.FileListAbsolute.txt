@@ -141,3 +141,6 @@ D:\gitpj\ReziHub\src\ReziHub.Api\bin\Debug\net10.0\tr\Microsoft.CodeAnalysis.Wor
 D:\gitpj\ReziHub\src\ReziHub.Api\bin\Debug\net10.0\zh-Hans\Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll
 D:\gitpj\ReziHub\src\ReziHub.Api\bin\Debug\net10.0\zh-Hant\Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll
 D:\gitpj\ReziHub\src\ReziHub.Api\obj\Debug\net10.0\ReziHub.Api.sourcelink.json
+D:\gitpj\ReziHub\src\ReziHub.Api\bin\Debug\net10.0\ReziHub.Api.xml
+D:\gitpj\ReziHub\src\ReziHub.Api\bin\Debug\net10.0\Scalar.AspNetCore.dll
+D:\gitpj\ReziHub\src\ReziHub.Api\obj\Debug\net10.0\ReziHub.Api.xml

@@ -289,3 +289,41 @@ Törléskor (`DELETE /api/allocations/{id}`) szintén tranzakcióban töröljük
 
 **3. Hogyan akadályozod meg, hogy párhuzamos kérések negatívba vigyék a `RemainingSlots`-ot vagy kétszer foglaljanak ugyanannak a jelöltnek?**
 > Egy adatbázis tranzakción belül atomi `ExecuteUpdateAsync`-ot futtatunk `RemainingSlots > 0` feltétellel (ha `0` sor módosult → `409 Conflict`), a `SpotAllocations.ExamResultId` oszlopon pedig unique index van: ütközéskor a PostgreSQL `23505` hibát dob, amit elkapunk, visszagörgetjük a tranzakciót (a `RemainingSlots` csökkentéssel együtt), és `409 Conflict`-tal térünk vissza.
+
+
+---
+
+## 6. lépés – OpenAPI dokumentáció, XML kommentek és Scalar UI
+
+### 1. Mi az OpenAPI specifikáció (`/openapi/v1.json`) és miért alapvető egy modern REST API-nál?
+Az **OpenAPI** egy szabványos, géppel is olvasható JSON (vagy YAML) szerződés, amely pontosan leírja az API összes végpontját, HTTP metódusát, paraméterét, kérés-/válasz-sémáját, státuszkódjait és hitelesítési követelményeit.
+- A .NET 10 beépített `Microsoft.AspNetCore.OpenApi` csomagja (`app.MapOpenApi()`) automatikusan generálja ezt a dokumentumot a **`/openapi/v1.json`** útvonalon.
+- Erre épülhetnek az interaktív tesztelő felületek (pl. Scalar UI), automatikus kliensgenerálók (TypeScript/C# SDK-k), API gateway-ek és dokumentációs oldalak — mindig szinkronban a valódi kóddal.
+
+### 2. Mire jók a `[ProducesResponseType]` attribútumok és a `GenerateDocumentationFile` XML kommentek?
+- A **`<GenerateDocumentationFile>true</GenerateDocumentationFile>`** beállítás a fordítóval kigyűjteti a `/// <summary>` és `<param>` kommenteket egy XML fájlba, amelyet a .NET 10 OpenAPI forrásgenerátora automatikusan beemel a leírásokba. A **`<NoWarn>$(NoWarn);1591</NoWarn>`** azért kell, hogy a belső/mellékes típusok hiányzó kommentjei ne okozzanak felesleges build warningokat.
+- A **`[ProducesResponseType]`** attribútumok explicit módon rögzítik, hogy egy végpont milyen HTTP státuszkódokat (`200`, `201`, `204`, `400`, `401`, `404`, `409`) és milyen válaszmodelleket adhat vissza. Ezek nélkül a dokumentáció nem látná a hibaágakat (pl. `404 NotFound`, `409 Conflict` vagy `401 Unauthorized`).
+- A **`[Tags("...")]`** attribútummal feature-önként csoportosítjuk a végpontokat (`Sessions`, `Openings`, `Results`, `Statistics`, `Allocations`), a **`[Consumes("multipart/form-data")]`** pedig a CSV fájlfeltöltést jelzi helyesen a sémában.
+
+### 3. Hogyan működik a `DocumentTransformer` / `OperationTransformer` és az `X-Api-Key` lakat?
+Az **`ApiKeySecurityTransformer`** két .NET 10 OpenAPI interfészt valósít meg:
+- **`IOpenApiDocumentTransformer`:** globálisan módosítja az `OpenApiDocument`-et — beállítja az API címét (`ReziHub API`), verzióját (`v1`), leírását, valamint regisztrálja a `"ApiKey"` nevű biztonsági sémát a `components.securitySchemes` részben (`SecuritySchemeType.ApiKey`, `ParameterLocation.Header`, `Name = "X-Api-Key"`).
+- **`IOpenApiOperationTransformer`:** minden egyes végponton külön lefut. Megnézi a végpont metaadatait (`EndpointMetadata`): csak akkor csatolja az `OpenApiSecuritySchemeReference("ApiKey", context.Document)` követelményt az adott művelethez, ha van rajta **`[Authorize]`** (`IAuthorizeData`) és nincs **`[AllowAnonymous]`**. Így a Scalar UI-ban **kizárólag a védett írási végpontok** (`POST`, `DELETE`) kapnak lakat ikont, a publikus `GET` lekérdezések nem.
+
+### 4. Mi a Scalar UI, és miért használjuk a régi Swashbuckle helyett?
+A **Scalar** (`Scalar.AspNetCore`) egy modern, gyors és letisztult interaktív API-dokumentációs és kipróbálási felület, amely közvetlenül a .NET 10 beépített `/openapi/v1.json` dokumentumát olvassa be (elérhető fejlesztői módban a `/scalar` útvonalon, a `"ReziHub API"` címmel és előre kiválasztott `"ApiKey"` sémával).
+- A korábbi **.NET** verziókban a **Swashbuckle** (Swagger UI) volt az alapértelmezett, de a Microsoft .NET 9/10-ben kivette a sablonból, és saját, natív OpenAPI generátort adott (`Microsoft.AspNetCore.OpenApi`).
+- A beépített generátor + **Scalar** páros kevesebb külső függőséget igényel, jobban támogatja az OpenAPI 3.1-et és a Modern .NET / Minimal API / Controller funkciókat, és sokkal átláthatóbb, modernebb felületet ad.
+
+---
+
+## Védési kérdések és jó válaszok (6. lépés)
+
+**1. Miért cseréltük le a régi Swashbuckle-t a beépített .NET 10 OpenAPI + Scalar UI párosra?**
+> A .NET 10 natívan támogatja az OpenAPI generálást (`Microsoft.AspNetCore.OpenApi`) külső Swagger könyvtár nélkül, így nincs verziókonfliktus és közvetlenül kihasználja a `Document`/`Operation` transformereket. A Scalar UI pedig modern, gyors felületen jeleníti meg ugyanezt a `/openapi/v1.json` szerződést.
+
+**2. Miért csak az `OperationTransformer`-ben (és nem globálisan a dokumentumon) adtad hozzá a security requirement-et?**
+> Ha globálisan a `document.Security`-re tennénk az `ApiKey`-t, minden végpont — köztük a publikus `GET` olvasások is — védettnek látszanának lakat ikonnal. Az `OperationTransformer` végpontonként ellenőrzi a `[Authorize]` metaadatot, így a dokumentáció pontosan tükrözi a valódi hozzáférési szabályokat.
+
+**3. Miért fontosak a `[ProducesResponseType]` attribútumok és a `GenerateDocumentationFile` XML fájl?**
+> Az XML kommentek emberi nyelven magyarázzák el a végpontokat és DTO-mezőket a Scalar UI-ban, a `[ProducesResponseType]` pedig géppel olvashatóan rögzíti az összes lehetséges választ és hibakódot (`200`, `201`, `204`, `400`, `401`, `404`, `409`), így a kliensek pontosan tudják, mire kell felkészülniük.

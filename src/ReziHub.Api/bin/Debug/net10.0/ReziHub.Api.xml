@@ -1,0 +1,579 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>ReziHub.Api</name>
+    </assembly>
+    <members>
+        <member name="T:ReziHub.Api.Features.Allocations.CreateAllocationRequest">
+            <summary>
+            Payload for assigning a residency opening slot to a candidate exam result.
+            </summary>
+            <param name="ExamResultId">ID of the candidate exam result to allocate.</param>
+            <param name="ResidencyOpeningId">ID of the target residency opening.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.CreateAllocationRequest.#ctor(System.Int32,System.Int32)">
+            <summary>
+            Payload for assigning a residency opening slot to a candidate exam result.
+            </summary>
+            <param name="ExamResultId">ID of the candidate exam result to allocate.</param>
+            <param name="ResidencyOpeningId">ID of the target residency opening.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.CreateAllocationRequest.ExamResultId">
+            <summary>ID of the candidate exam result to allocate.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.CreateAllocationRequest.ResidencyOpeningId">
+            <summary>ID of the target residency opening.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Allocations.AllocationDto">
+            <summary>
+            Details of a confirmed repartiție spot allocation.
+            </summary>
+            <param name="Id">Unique allocation identifier.</param>
+            <param name="ExamResultId">Allocated candidate exam result ID.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">Candidate national ranking position.</param>
+            <param name="CompetitionNumber">Candidate competition number.</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="SimpleScore">Candidate simple exam score.</param>
+            <param name="ResidencyOpeningId">Allocated residency opening ID.</param>
+            <param name="SpecialtyName">Assigned medical specialty name.</param>
+            <param name="TrainingCenter">Assigned training center city.</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="AllocatedAt">UTC timestamp when the allocation was recorded.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.AllocationDto.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.String,System.Int32,System.Int32,System.String,System.String,System.String,System.DateTime)">
+            <summary>
+            Details of a confirmed repartiție spot allocation.
+            </summary>
+            <param name="Id">Unique allocation identifier.</param>
+            <param name="ExamResultId">Allocated candidate exam result ID.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">Candidate national ranking position.</param>
+            <param name="CompetitionNumber">Candidate competition number.</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="SimpleScore">Candidate simple exam score.</param>
+            <param name="ResidencyOpeningId">Allocated residency opening ID.</param>
+            <param name="SpecialtyName">Assigned medical specialty name.</param>
+            <param name="TrainingCenter">Assigned training center city.</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="AllocatedAt">UTC timestamp when the allocation was recorded.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.Id">
+            <summary>Unique allocation identifier.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.ExamResultId">
+            <summary>Allocated candidate exam result ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.ExamSessionId">
+            <summary>Associated exam session ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.Position">
+            <summary>Candidate national ranking position.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.CompetitionNumber">
+            <summary>Candidate competition number.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.CandidateName">
+            <summary>Candidate name or anonymized placeholder.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.SimpleScore">
+            <summary>Candidate simple exam score.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.ResidencyOpeningId">
+            <summary>Allocated residency opening ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.SpecialtyName">
+            <summary>Assigned medical specialty name.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.TrainingCenter">
+            <summary>Assigned training center city.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.OpeningType">
+            <summary>Opening type ("Loc" or "Post").</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Allocations.AllocationDto.AllocatedAt">
+            <summary>UTC timestamp when the allocation was recorded.</summary>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.AllocationsController.GetById(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Retrieves a single spot allocation by its ID.
+            </summary>
+            <param name="id">Allocation ID.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.AllocationsController.GetBySession(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Lists all spot allocations for a given exam session ordered by candidate position.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.AllocationsController.Create(ReziHub.Api.Features.Allocations.CreateAllocationRequest,System.Threading.CancellationToken)">
+            <summary>
+            Allocates a residency opening slot to an eligible candidate inside an atomic transaction. Requires a valid X-Api-Key header.
+            </summary>
+            <param name="request">Candidate result ID and target opening ID.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Allocations.AllocationsController.Delete(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Removes a spot allocation and restores the opening's remaining slot count atomically. Requires a valid X-Api-Key header.
+            </summary>
+            <param name="id">Allocation ID to delete.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="T:ReziHub.Api.Features.Openings.OpeningDto">
+            <summary>
+            Representation of a residency opening (Loc or Post) in an exam session.
+            </summary>
+            <param name="Id">Unique opening identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="SpecialtyName">Medical specialty name.</param>
+            <param name="TrainingCenter">University training center city.</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="TotalSlots">Total number of published slots.</param>
+            <param name="RemainingSlots">Currently available unallocated slots.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Openings.OpeningDto.#ctor(System.Int32,System.Int32,System.String,System.String,System.String,System.Int32,System.Int32)">
+            <summary>
+            Representation of a residency opening (Loc or Post) in an exam session.
+            </summary>
+            <param name="Id">Unique opening identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="SpecialtyName">Medical specialty name.</param>
+            <param name="TrainingCenter">University training center city.</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="TotalSlots">Total number of published slots.</param>
+            <param name="RemainingSlots">Currently available unallocated slots.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.Id">
+            <summary>Unique opening identifier.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.ExamSessionId">
+            <summary>Associated exam session ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.SpecialtyName">
+            <summary>Medical specialty name.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.TrainingCenter">
+            <summary>University training center city.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.OpeningType">
+            <summary>Opening type ("Loc" or "Post").</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.TotalSlots">
+            <summary>Total number of published slots.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.OpeningDto.RemainingSlots">
+            <summary>Currently available unallocated slots.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Openings.CreateOpeningRequest">
+            <summary>
+            Payload for creating a new residency opening.
+            </summary>
+            <param name="SpecialtyName">Medical specialty name (max 200 characters).</param>
+            <param name="TrainingCenter">University training center city (max 200 characters).</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="TotalSlots">Initial number of slots (must be positive).</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Openings.CreateOpeningRequest.#ctor(System.String,System.String,System.String,System.Int32)">
+            <summary>
+            Payload for creating a new residency opening.
+            </summary>
+            <param name="SpecialtyName">Medical specialty name (max 200 characters).</param>
+            <param name="TrainingCenter">University training center city (max 200 characters).</param>
+            <param name="OpeningType">Opening type ("Loc" or "Post").</param>
+            <param name="TotalSlots">Initial number of slots (must be positive).</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.CreateOpeningRequest.SpecialtyName">
+            <summary>Medical specialty name (max 200 characters).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.CreateOpeningRequest.TrainingCenter">
+            <summary>University training center city (max 200 characters).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.CreateOpeningRequest.OpeningType">
+            <summary>Opening type ("Loc" or "Post").</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Openings.CreateOpeningRequest.TotalSlots">
+            <summary>Initial number of slots (must be positive).</summary>
+        </member>
+        <member name="M:ReziHub.Api.Features.Openings.OpeningsController.GetAll(System.Int32,System.String,System.String,System.Boolean,System.Threading.CancellationToken)">
+            <summary>
+            Lists residency openings for a session with optional filtering by center, type, and availability.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="trainingCenter">Optional case-insensitive training center filter.</param>
+            <param name="openingType">Optional opening type filter ("Loc" or "Post").</param>
+            <param name="onlyAvailable">When true, returns only openings with remaining slots.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Openings.OpeningsController.Create(System.Int32,ReziHub.Api.Features.Openings.CreateOpeningRequest,System.Threading.CancellationToken)">
+            <summary>
+            Creates a new residency opening under the specified exam session. Requires a valid X-Api-Key header.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="request">Opening details to create.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="T:ReziHub.Api.Features.Results.ExamResultDto">
+            <summary>
+            Summary of a single candidate's residency exam result.
+            </summary>
+            <param name="Id">Unique exam result identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">National ranking position within the session.</param>
+            <param name="CompetitionNumber">Official candidate competition number.</param>
+            <param name="CountyCode">Two-letter county code (uppercase).</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="IsAnonymous">Whether the candidate requested anonymity.</param>
+            <param name="SimpleScore">Raw simple exam score.</param>
+            <param name="WeightedScore">Weighted exam score.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ExamResultDto.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.String,System.String,System.Boolean,System.Int32,System.Double)">
+            <summary>
+            Summary of a single candidate's residency exam result.
+            </summary>
+            <param name="Id">Unique exam result identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">National ranking position within the session.</param>
+            <param name="CompetitionNumber">Official candidate competition number.</param>
+            <param name="CountyCode">Two-letter county code (uppercase).</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="IsAnonymous">Whether the candidate requested anonymity.</param>
+            <param name="SimpleScore">Raw simple exam score.</param>
+            <param name="WeightedScore">Weighted exam score.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.Id">
+            <summary>Unique exam result identifier.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.ExamSessionId">
+            <summary>Associated exam session ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.Position">
+            <summary>National ranking position within the session.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.CompetitionNumber">
+            <summary>Official candidate competition number.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.CountyCode">
+            <summary>Two-letter county code (uppercase).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.CandidateName">
+            <summary>Candidate name or anonymized placeholder.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.IsAnonymous">
+            <summary>Whether the candidate requested anonymity.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.SimpleScore">
+            <summary>Raw simple exam score.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDto.WeightedScore">
+            <summary>Weighted exam score.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Results.ExamResultDetailDto">
+            <summary>
+            Detailed candidate exam result enriched with F# analytics.
+            </summary>
+            <param name="Id">Unique exam result identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">National ranking position within the session.</param>
+            <param name="CompetitionNumber">Official candidate competition number.</param>
+            <param name="CountyCode">Two-letter county code (uppercase).</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="IsAnonymous">Whether the candidate requested anonymity.</param>
+            <param name="SimpleScore">Raw simple exam score.</param>
+            <param name="WeightedScore">Weighted exam score.</param>
+            <param name="Passed">Whether the score meets the 60% passing threshold.</param>
+            <param name="ScoreBand">Performance band ("Top10Percent", "Passed", or "Failed").</param>
+            <param name="Percentile">Candidate percentile relative to all scores in the session.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ExamResultDetailDto.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.String,System.String,System.Boolean,System.Int32,System.Double,System.Boolean,System.String,System.Double)">
+            <summary>
+            Detailed candidate exam result enriched with F# analytics.
+            </summary>
+            <param name="Id">Unique exam result identifier.</param>
+            <param name="ExamSessionId">Associated exam session ID.</param>
+            <param name="Position">National ranking position within the session.</param>
+            <param name="CompetitionNumber">Official candidate competition number.</param>
+            <param name="CountyCode">Two-letter county code (uppercase).</param>
+            <param name="CandidateName">Candidate name or anonymized placeholder.</param>
+            <param name="IsAnonymous">Whether the candidate requested anonymity.</param>
+            <param name="SimpleScore">Raw simple exam score.</param>
+            <param name="WeightedScore">Weighted exam score.</param>
+            <param name="Passed">Whether the score meets the 60% passing threshold.</param>
+            <param name="ScoreBand">Performance band ("Top10Percent", "Passed", or "Failed").</param>
+            <param name="Percentile">Candidate percentile relative to all scores in the session.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.Id">
+            <summary>Unique exam result identifier.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.ExamSessionId">
+            <summary>Associated exam session ID.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.Position">
+            <summary>National ranking position within the session.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.CompetitionNumber">
+            <summary>Official candidate competition number.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.CountyCode">
+            <summary>Two-letter county code (uppercase).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.CandidateName">
+            <summary>Candidate name or anonymized placeholder.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.IsAnonymous">
+            <summary>Whether the candidate requested anonymity.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.SimpleScore">
+            <summary>Raw simple exam score.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.WeightedScore">
+            <summary>Weighted exam score.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.Passed">
+            <summary>Whether the score meets the 60% passing threshold.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.ScoreBand">
+            <summary>Performance band ("Top10Percent", "Passed", or "Failed").</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ExamResultDetailDto.Percentile">
+            <summary>Candidate percentile relative to all scores in the session.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Results.KeysetPageResponse`1">
+            <summary>
+            Keyset-paginated response envelope.
+            </summary>
+            <typeparam name="T">Type of items returned on the page.</typeparam>
+            <param name="Items">Results in the current page.</param>
+            <param name="PageSize">Requested page size limit.</param>
+            <param name="NextAfterPosition">Cursor to pass as afterPosition for the next page, or null when exhausted.</param>
+            <param name="HasMore">Indicates whether more results exist after this page.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.KeysetPageResponse`1.#ctor(System.Collections.Generic.IReadOnlyList{`0},System.Int32,System.Nullable{System.Int32},System.Boolean)">
+            <summary>
+            Keyset-paginated response envelope.
+            </summary>
+            <typeparam name="T">Type of items returned on the page.</typeparam>
+            <param name="Items">Results in the current page.</param>
+            <param name="PageSize">Requested page size limit.</param>
+            <param name="NextAfterPosition">Cursor to pass as afterPosition for the next page, or null when exhausted.</param>
+            <param name="HasMore">Indicates whether more results exist after this page.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.KeysetPageResponse`1.Items">
+            <summary>Results in the current page.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.KeysetPageResponse`1.PageSize">
+            <summary>Requested page size limit.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.KeysetPageResponse`1.NextAfterPosition">
+            <summary>Cursor to pass as afterPosition for the next page, or null when exhausted.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.KeysetPageResponse`1.HasMore">
+            <summary>Indicates whether more results exist after this page.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Results.ImportResultsResponse">
+            <summary>
+            Summary returned after importing exam results from CSV.
+            </summary>
+            <param name="ImportedCount">Number of new rows inserted into the database.</param>
+            <param name="SkippedCount">Number of duplicate or malformed rows skipped.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ImportResultsResponse.#ctor(System.Int32,System.Int32)">
+            <summary>
+            Summary returned after importing exam results from CSV.
+            </summary>
+            <param name="ImportedCount">Number of new rows inserted into the database.</param>
+            <param name="SkippedCount">Number of duplicate or malformed rows skipped.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ImportResultsResponse.ImportedCount">
+            <summary>Number of new rows inserted into the database.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Results.ImportResultsResponse.SkippedCount">
+            <summary>Number of duplicate or malformed rows skipped.</summary>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ResultsController.GetPage(System.Int32,System.Nullable{System.Int32},System.Int32,System.String,System.Nullable{System.Int32},System.Threading.CancellationToken)">
+            <summary>
+            Retrieves a keyset-paginated page of exam results ordered by position.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="afterPosition">Optional cursor returning results strictly after this position.</param>
+            <param name="pageSize">Number of items to return (1–200, default 50).</param>
+            <param name="county">Optional county code filter.</param>
+            <param name="minScore">Optional minimum simple score filter.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ResultsController.GetByCompetitionNumber(System.Int32,System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Retrieves detailed exam result information for a candidate, enriched with F# pass status, score band, and percentile.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="competitionNumber">Candidate competition number within the session.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Results.ResultsController.Import(System.Int32,Microsoft.AspNetCore.Http.IFormFile,System.Threading.CancellationToken)">
+            <summary>
+            Imports candidate exam results from a CSV file and invalidates cached statistics when new rows are added. Requires a valid X-Api-Key header.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="file">CSV file containing official exam results.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="T:ReziHub.Api.Features.Sessions.SessionDto">
+            <summary>
+            Summary representation of a residency exam session.
+            </summary>
+            <param name="Id">Unique session identifier.</param>
+            <param name="Year">Calendar year of the exam (2000–2100).</param>
+            <param name="ExamDate">Date when the exam took place.</param>
+            <param name="Domain">Exam domain (e.g., Medicina).</param>
+            <param name="MaxScore">Maximum simple score recorded for the session.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Sessions.SessionDto.#ctor(System.Int32,System.Int32,System.DateOnly,System.String,System.Int32)">
+            <summary>
+            Summary representation of a residency exam session.
+            </summary>
+            <param name="Id">Unique session identifier.</param>
+            <param name="Year">Calendar year of the exam (2000–2100).</param>
+            <param name="ExamDate">Date when the exam took place.</param>
+            <param name="Domain">Exam domain (e.g., Medicina).</param>
+            <param name="MaxScore">Maximum simple score recorded for the session.</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.SessionDto.Id">
+            <summary>Unique session identifier.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.SessionDto.Year">
+            <summary>Calendar year of the exam (2000–2100).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.SessionDto.ExamDate">
+            <summary>Date when the exam took place.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.SessionDto.Domain">
+            <summary>Exam domain (e.g., Medicina).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.SessionDto.MaxScore">
+            <summary>Maximum simple score recorded for the session.</summary>
+        </member>
+        <member name="T:ReziHub.Api.Features.Sessions.CreateSessionRequest">
+            <summary>
+            Payload for creating a new residency exam session.
+            </summary>
+            <param name="Year">Calendar year of the exam (must be unique, 2000–2100).</param>
+            <param name="ExamDate">Date when the exam took place.</param>
+            <param name="Domain">Exam domain (non-empty, max 100 characters).</param>
+            <param name="MaxScore">Maximum possible simple score (must be positive).</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Sessions.CreateSessionRequest.#ctor(System.Int32,System.DateOnly,System.String,System.Int32)">
+            <summary>
+            Payload for creating a new residency exam session.
+            </summary>
+            <param name="Year">Calendar year of the exam (must be unique, 2000–2100).</param>
+            <param name="ExamDate">Date when the exam took place.</param>
+            <param name="Domain">Exam domain (non-empty, max 100 characters).</param>
+            <param name="MaxScore">Maximum possible simple score (must be positive).</param>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.CreateSessionRequest.Year">
+            <summary>Calendar year of the exam (must be unique, 2000–2100).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.CreateSessionRequest.ExamDate">
+            <summary>Date when the exam took place.</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.CreateSessionRequest.Domain">
+            <summary>Exam domain (non-empty, max 100 characters).</summary>
+        </member>
+        <member name="P:ReziHub.Api.Features.Sessions.CreateSessionRequest.MaxScore">
+            <summary>Maximum possible simple score (must be positive).</summary>
+        </member>
+        <member name="M:ReziHub.Api.Features.Sessions.SessionsController.GetAll(System.Threading.CancellationToken)">
+            <summary>
+            Lists all residency exam sessions ordered by year descending.
+            </summary>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Sessions.SessionsController.GetById(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Retrieves a single residency exam session by its ID.
+            </summary>
+            <param name="id">Exam session ID.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Sessions.SessionsController.Create(ReziHub.Api.Features.Sessions.CreateSessionRequest,System.Threading.CancellationToken)">
+            <summary>
+            Creates a new residency exam session. Requires a valid X-Api-Key header.
+            </summary>
+            <param name="request">Session details to create.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Statistics.StatisticsController.GetStatistics(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Computes aggregate session and county statistics using the F# scoring engine. Responses are output-cached.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="M:ReziHub.Api.Features.Statistics.StatisticsController.GetChances(System.Int32,System.Int32,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Evaluates admission chances for a candidate score against session openings using the F# scoring engine.
+            </summary>
+            <param name="sessionId">Exam session ID.</param>
+            <param name="score">Candidate simple exam score (must be non-negative).</param>
+            <param name="center">Optional case-insensitive training center filter.</param>
+            <param name="ct">Cancellation token.</param>
+        </member>
+        <member name="T:ReziHub.Api.Infrastructure.OpenApi.ApiKeySecurityTransformer">
+            <summary>
+            Configures OpenAPI document metadata, defines the X-Api-Key security scheme,
+            and applies it only to endpoints decorated with [Authorize].
+            </summary>
+        </member>
+        <member name="T:Program">
+            <summary>
+            Auto-generated public partial Program class for top-level statement apps.
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Type)">
+            <summary>
+            Generates a documentation comment ID for a type.
+            Example: T:Namespace.Outer+Inner`1 becomes T:Namespace.Outer.Inner`1
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Reflection.PropertyInfo)">
+            <summary>
+            Generates a documentation comment ID for a property.
+            Example: P:Namespace.ContainingType.PropertyName or for an indexer P:Namespace.ContainingType.Item(System.Int32)
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Type,System.String)">
+            <summary>
+            Generates a documentation comment ID for a property given its container type and property name.
+            Example: P:Namespace.ContainingType.PropertyName
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Reflection.MethodInfo)">
+            <summary>
+            Generates a documentation comment ID for a method (or constructor).
+            For example:
+              M:Namespace.ContainingType.MethodName(ParamType1,ParamType2)~ReturnType
+              M:Namespace.ContainingType.#ctor(ParamType)
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.GetTypeDocId(System.Type,System.Boolean,System.Boolean)">
+            <summary>
+            Generates a documentation ID string for a type.
+            This method handles nested types (replacing '+' with '.'),
+            generic types, arrays, pointers, by-ref types, and generic parameters.
+            The <paramref name="includeGenericArguments"/> flag controls whether
+            constructed generic type arguments are emitted, while <paramref name="omitGenericArity"/>
+            controls whether the generic arity marker (e.g. "`1") is appended.
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.NormalizeDocId(System.String)">
+            <summary>
+            Normalizes a documentation comment ID to match the compiler-style format.
+            Strips the return type suffix for ordinary methods but retains it for conversion operators.
+            </summary>
+            <param name="docId">The documentation comment ID to normalize.</param>
+            <returns>The normalized documentation comment ID.</returns>
+        </member>
+    </members>
+</doc>

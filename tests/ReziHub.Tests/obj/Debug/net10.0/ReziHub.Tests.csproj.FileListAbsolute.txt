@@ -141,3 +141,5 @@ D:\gitpj\ReziHub\tests\ReziHub.Tests\bin\Debug\net10.0\Microsoft.Extensions.Prim
 D:\gitpj\ReziHub\tests\ReziHub.Tests\bin\Debug\net10.0\Npgsql.dll
 D:\gitpj\ReziHub\tests\ReziHub.Tests\bin\Debug\net10.0\Npgsql.EntityFrameworkCore.PostgreSQL.dll
 D:\gitpj\ReziHub\tests\ReziHub.Tests\obj\Debug\net10.0\ReziHub.Tests.sourcelink.json
+D:\gitpj\ReziHub\tests\ReziHub.Tests\bin\Debug\net10.0\Scalar.AspNetCore.dll
+D:\gitpj\ReziHub\tests\ReziHub.Tests\bin\Debug\net10.0\ReziHub.Api.xml

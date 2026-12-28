@@ -12,9 +12,9 @@
 - [x] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
 - [x] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
 - [x] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
-- [ ] **Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI
-- [ ] **Step 7:** F# analytics integration (`ReziHub.Analytics.FSharp`)
-- [ ] **Step 8:** Tests & final polish
+- [x] **Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI
+- [ ] **Step 7:** 10+ automated xUnit tests
+- [ ] **Step 8:** Final polish
 
 ## Current Folder Tree (excluding `bin/`, `obj/`)
 ```text
@@ -66,19 +66,21 @@ ReziHub/
 │       │       ├── GetAdmissionChances.cs
 │       │       ├── GetSessionStatistics.cs
 │       │       └── StatisticsController.cs
-│       ├── Infrastructure/
-│       │   ├── AppDbContext.cs
-│       │   ├── Auth/
-│       │   │   ├── ApiKeyAuthenticationHandler.cs
-│       │   │   └── ApiKeyHasher.cs
-│       │   ├── CsvResultParser.cs
-│       │   ├── DbSeeder.cs
-│       │   └── Entities/
-│       │       ├── ApiKey.cs
-│       │       ├── ExamResult.cs
-│       │       ├── ExamSession.cs
-│       │       ├── ResidencyOpening.cs
-│       │       └── SpotAllocation.cs
+│       │   ├── Infrastructure/
+│       │   │   ├── AppDbContext.cs
+│       │   │   ├── Auth/
+│       │   │   │   ├── ApiKeyAuthenticationHandler.cs
+│       │   │   │   └── ApiKeyHasher.cs
+│       │   │   ├── CsvResultParser.cs
+│       │   │   ├── DbSeeder.cs
+│       │   │   ├── Entities/
+│       │   │   │   ├── ApiKey.cs
+│       │   │   │   ├── ExamResult.cs
+│       │   │   │   ├── ExamSession.cs
+│       │   │   │   ├── ResidencyOpening.cs
+│       │   │   │   └── SpotAllocation.cs
+│       │   │   └── OpenApi/
+│       │   │       └── ApiKeySecurityTransformer.cs
 │       ├── Properties/launchSettings.json
 │       ├── Program.cs
 │       ├── ReziHub.Api.csproj
@@ -93,9 +95,12 @@ ReziHub/
 Template files `WeatherForecast.cs` and `Controllers/WeatherForecastController.cs` were removed.
 
 ## Installed Packages (`src/ReziHub.Api/ReziHub.Api.csproj`, `net10.0`)
-- `Microsoft.AspNetCore.OpenApi` `10.0.12`
+- `Microsoft.AspNetCore.OpenApi` `10.0.12` (pulls `Microsoft.OpenApi` `2.12.0`)
+- `Scalar.AspNetCore` `3.6.0`
 - `Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.4`
 - `Microsoft.EntityFrameworkCore.Design` `10.0.15` (`PrivateAssets=all`, aligned with Npgsql's EF Core `10.0.15` dependency)
+
+XML docs enabled via `<GenerateDocumentationFile>true</GenerateDocumentationFile>` with `<NoWarn>$(NoWarn);1591</NoWarn>`.
 
 CSVs copied via:
 ```xml
@@ -217,5 +222,15 @@ public sealed record KeysetPageResponse<T>(
 - Idempotently imports `data/{year}.csv` from `AppContext.BaseDirectory` for `2023`–`2025` (only if the file exists AND `ExamResults` has no rows for that `session.Id`). Total ~18.9k rows (`5733` + `6243` + `6956`).
 - Bulk inserts in batches of `2000` rows per `SaveChangesAsync` with `AutoDetectChangesEnabled = false` inside `try/finally` (plus `ChangeTracker.Clear()` per batch), and updates `session.MaxScore` if it differs from the imported max `SimpleScore`.
 
+## OpenAPI & Scalar UI (`src/ReziHub.Api/Infrastructure/OpenApi/`)
+- **Document & Operation Transformer:** `ApiKeySecurityTransformer` implements both `IOpenApiDocumentTransformer` and `IOpenApiOperationTransformer` using `Microsoft.OpenApi` v2 types (`OpenApiSecurityScheme`, `OpenApiSecuritySchemeReference`, `OpenApiSecurityRequirement`).
+  - Sets `Title = "ReziHub API"`, `Version = "v1"`, and brief domain description.
+  - Defines security scheme `"ApiKey"` (`SecuritySchemeType.ApiKey`, header `X-Api-Key`, noting SHA-256 hashed verification).
+  - Applies `"ApiKey"` security requirement **only** to endpoints with `IAuthorizeData` (and without `IAllowAnonymous`); public `GET` endpoints have no lock icon.
+- **Controller Metadata:** All 5 controllers (`Sessions`, `Openings`, `Results`, `Statistics`, `Allocations`) carry `[Tags(...)]`, concise XML `<summary>`/`<param>` comments (plus DTO records), and explicit `[ProducesResponseType]` attributes covering `200`/`201`/`204`/`400`/`401`/`404`/`409`. All `[Authorize]` actions document `401 Unauthorized`. `ResultsController.Import` carries `[Consumes("multipart/form-data")]`.
+- **Routes (Development only, no auth required):**
+  - OpenAPI JSON: **`/openapi/v1.json`** (`app.MapOpenApi()`)
+  - Scalar UI: **`/scalar`** (redirects to `/scalar/`, or `/scalar/v1`) configured with `WithTitle("ReziHub API")` and `AddPreferredSecuritySchemes(["ApiKey"])`.
+
 ## Next Step
-**Step 6:** OpenAPI metadata, XML docs, `X-Api-Key` security scheme, and Scalar UI.
+**Step 7:** 10+ automated xUnit tests.
