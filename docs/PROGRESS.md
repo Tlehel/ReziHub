@@ -10,8 +10,8 @@
 - [x] **Step 1:** Docker PostgreSQL, EF Core entities & `AppDbContext`, project setup, CSV copy rule, docs
 - [x] **Step 2:** Custom Mediator/CQRS + Sessions & Openings + idempotent `DbSeeder`
 - [x] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
-- [ ] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
-- [ ] **Step 5:** Spot allocation logic, concurrency protection & API key authentication
+- [x] **Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching
+- [ ] **Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție)
 - [ ] **Step 6:** API hardening / additional features
 - [ ] **Step 7:** F# analytics integration (`ReziHub.Analytics.FSharp`)
 - [ ] **Step 8:** Tests & final polish
@@ -30,7 +30,7 @@ ReziHub/
 │   └── PROGRESS.md
 ├── src/
 │   ├── ReziHub.Analytics.FSharp/
-│   │   ├── Library.fs
+│   │   ├── ScoringEngine.fs
 │   │   └── ReziHub.Analytics.FSharp.fsproj
 │   └── ReziHub.Api/
 │       ├── Common/
@@ -49,12 +49,16 @@ ReziHub/
 │       │   │   ├── ImportResults.cs
 │       │   │   ├── ResultDtos.cs
 │       │   │   └── ResultsController.cs
-│       │   └── Sessions/
-│       │       ├── CreateSession.cs
-│       │       ├── GetSessionById.cs
-│       │       ├── GetSessions.cs
-│       │       ├── SessionDtos.cs
-│       │       └── SessionsController.cs
+│       │   ├── Sessions/
+│       │   │   ├── CreateSession.cs
+│       │   │   ├── GetSessionById.cs
+│       │   │   ├── GetSessions.cs
+│       │   │   ├── SessionDtos.cs
+│       │   │   └── SessionsController.cs
+│       │   └── Statistics/
+│       │       ├── GetAdmissionChances.cs
+│       │       ├── GetSessionStatistics.cs
+│       │       └── StatisticsController.cs
 │       ├── Infrastructure/
 │       │   ├── AppDbContext.cs
 │       │   ├── CsvResultParser.cs
@@ -89,8 +93,8 @@ CSVs copied via:
 ```
 
 ## Database & Configuration
-- **Docker:** `docker-compose.yml` runs `postgres:17-alpine` as container `rezihub-db`, port `5432:5432`, db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`.
-- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json`.
+- **Docker:** `docker-compose.yml` runs `postgres:17-alpine` as container `rezihub-db`, port `5433:5432` (host port `5433` to avoid conflict with local PostgreSQL 13 on `5432`), db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`.
+- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json` (uses `Port=5433;`).
 - **Registration:** `AddDbContext<AppDbContext>(options => options.UseNpgsql(...))` in `Program.cs`.
 - **Migrations:** `dotnet ef` is not installed yet on this machine; create `InitialCreate` once installed (see commands reported at end of Step 1).
 
@@ -137,9 +141,34 @@ No third-party Mediator library; plain C# + DI.
   - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
 - **Results** (`api/sessions/{sessionId:int}/results`, `ResultsController`):
   - `GET /api/sessions/{sessionId:int}/results?afterPosition=&pageSize=50&county=&minScore=` -> `200 OK` (`KeysetPageResponse<ExamResultDto>`) | `400 BadRequest` (`pageSize` outside `1..200`) | `404 NotFound` (`GetResultsQuery`: `AsNoTracking`, true keyset pagination via `Position > afterPosition`, `OrderBy(Position)`, `Take(pageSize + 1)` — no `Skip`/`OFFSET`, no `COUNT(*)`)
-  - `GET /api/sessions/{sessionId:int}/results/{competitionNumber:int}` -> `200 OK` (`ExamResultDto`) | `404 NotFound` (`GetResultByCompetitionNumberQuery`, `AsNoTracking`, uses `(ExamSessionId, CompetitionNumber)` index)
-  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher)
-- Auth and Output Caching are intentionally not added yet.
+  - `GET /api/sessions/{sessionId:int}/results/{competitionNumber:int}` -> `200 OK` (`ExamResultDetailDto`, enriched with `Passed`, `ScoreBand`, `Percentile` from `ScoringEngine`) | `404 NotFound` (`GetResultByCompetitionNumberQuery`, `AsNoTracking`, uses `(ExamSessionId, CompetitionNumber)` index)
+  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher; evicts `"statistics"` output cache tag via `IOutputCacheStore` when `ImportedCount > 0`)
+- **Statistics & Chances** (`api/sessions/{sessionId:int}`, `StatisticsController`):
+  - `GET /api/sessions/{sessionId:int}/statistics` -> `200 OK` (`SessionStatistics`) | `404 NotFound` (`GetSessionStatisticsQuery`, `AsNoTracking` minimal projection -> `ScoringEngine.ComputeStatistics`, `[OutputCache(PolicyName = "StatisticsPolicy")]`)
+  - `GET /api/sessions/{sessionId:int}/chances?score=...&center=...` -> `200 OK` (`ChanceAssessment[]`) | `400 BadRequest` (`score < 0`) | `404 NotFound` (`GetAdmissionChancesQuery`, `AsNoTracking`, optional case-insensitive `TrainingCenter` filter -> `ScoringEngine.EvaluateChances`)
+- Auth is intentionally not added yet.
+
+## F# Analytics Module (`src/ReziHub.Analytics.FSharp/ScoringEngine.fs`)
+Pure functional module (no side effects, C#-friendly records and plain arrays):
+- **Discriminated Union:** `ScoreBand = Top10Percent | Passed | Failed`
+- **Records:** `ResultSample`, `OpeningSample`, `CountySummary`, `SessionStatistics`, `ChanceAssessment`
+- **`ScoringEngine` static methods:**
+  - `PassingThreshold(maxScore)` -> `round2(maxScore * 0.6)` (60% Romanian residency rule)
+  - `Top10Cutoff(allSimpleScores)` -> 90th-percentile cutoff score (returns `0` on empty array)
+  - `ClassifyScore(maxScore, top10Cutoff, simpleScore)` -> `ScoreBand`
+  - `BandToString(band)` -> `"Top10Percent" | "Passed" | "Failed"`
+  - `CalculatePercentile(allSimpleScores, candidateScore)` -> percentage `<= candidateScore`, rounded to 2 decimals (returns `0.0` on empty array)
+  - `ComputeStatistics(year, maxScore, samples)` -> `SessionStatistics` (handles empty array; `ByCounty` sorted by `AverageSimpleScore` desc; rates/averages/median rounded to 2 decimals)
+  - `EvaluateChances(maxScore, openings, candidateScore, allSimpleScores)` -> `ChanceAssessment[]` (`"Ineligible"` | `"Full"` | `"High"` | `"Borderline"` | `"Low"`)
+
+## Output Caching (`Program.cs`)
+- Named policy `"StatisticsPolicy"`: expires in **10 minutes**, tagged `"statistics"`.
+- Middleware `app.UseOutputCache();` registered before `app.MapControllers()`.
+- Applied to `GET /api/sessions/{sessionId:int}/statistics`.
+- Invalidated in `ResultsController.Import` via `await cacheStore.EvictByTagAsync("statistics", ct)` when `ImportedCount > 0`.
+
+### `ExamResultDetailDto` Shape (`Features/Results/ResultDtos.cs`)
+Extends `ExamResultDto` fields with `bool Passed`, `string ScoreBand`, `double Percentile` (list endpoint still returns `KeysetPageResponse<ExamResultDto>` unchanged).
 
 ### `KeysetPageResponse<T>` Shape (`Features/Results/ResultDtos.cs`)
 ```csharp
@@ -166,4 +195,4 @@ public sealed record KeysetPageResponse<T>(
 - Bulk inserts in batches of `2000` rows per `SaveChangesAsync` with `AutoDetectChangesEnabled = false` inside `try/finally` (plus `ChangeTracker.Clear()` per batch), and updates `session.MaxScore` if it differs from the imported max `SimpleScore`.
 
 ## Next Step
-**Step 4:** F# analytics module (`ReziHub.Analytics.FSharp`) + Statistics & Chances endpoints + Output Caching.
+**Step 5:** API Key authentication (`X-Api-Key`, SHA-256) + Allocations (repartiție).

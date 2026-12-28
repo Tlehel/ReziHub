@@ -177,3 +177,71 @@ A 3 évnyi CSV összesen közel **19 000 sor** (`5733` + `6243` + `6956`). Alap�
 
 **3. Mi történik, ha nem állítod át a `CultureInfo.InvariantCulture`-t vagy nem kapcsolod ki az `AutoDetectChangesEnabled`-et?**
 > `InvariantCulture` nélkül magyar/román rendszerbeállításon a tizedespontos `Scor_Ponderat` értékek hibásan vagy sikertelenül parse-olódnának. `AutoDetectChangesEnabled = false` és batch-elés nélkül pedig az EF Core minden beszúrt sornál újra átvizsgálná a követett entitásokat, ami ~19 000 sornál jelentősen lelassítaná az indulási importot.
+
+
+---
+
+## 4. lépés – F# funkcionális modul és Output Caching
+
+### 1. Discriminated Union (`ScoreBand`) és kimerítő Pattern Matching
+Az F# egyik legnagyobb erőssége a **Discriminated Union** (diszkriminált unió):
+```fsharp
+type ScoreBand =
+    | Top10Percent
+    | Passed
+    | Failed
+```
+Ez pontosan azt fejezi ki a típusrendszerben, hogy egy vizsgázó eredménye **csak és kizárólag** ezen három kategória valamelyike lehet — nincs „varázsszöveg” (`"top10"` vs `"Top10Percent"`) és nincs érvénytelen állapot.
+A **`match ... with`** (pattern matching) használatakor (pl. `BandToString` vagy `EvaluateChances` feltételes őrökkel/`when`):
+- a fordító ellenőrzi, hogy minden esetet lekezeltünk-e (exhaustiveness check),
+- olvashatóan, beágyazott `if/else` láncok nélkül írható le a besorolási logika:
+  - küszöb alatt → `"Ineligible"`,
+  - `RemainingSlots <= 0` → `"Full"`,
+  - percentilis `>= 75.0` → `"High"`,
+  - percentilis `>= 50.0` → `"Borderline"`,
+  - különben → `"Low"`.
+
+### 2. Record típusok és tiszta (pure) függvények
+A **`ResultSample`**, **`OpeningSample`**, **`CountySummary`**, **`SessionStatistics`** és **`ChanceAssessment`** **Record** típusok:
+- alapértelmezés szerint **immutable** (megváltoztathatatlan) adatszerkezetek,
+- szerkezeti egyenlőséget adnak, és C#-ból sima, csak olvasható tulajdonságokkal rendelkező osztályokként látszanak (a `System.Text.Json` gond nélkül JSON-ra szerializálja őket).
+- A **`ScoringEngine`** osztály minden metódusa **tiszta függvény**: nincs adatbázis-hozzáférés, nincs mellékhatás, ugyanarra a bemenetre mindig ugyanazt a kimenetet adja — ezért nagyon könnyű megérteni és egységtesztelni.
+
+### 3. Magasabb rendű függvények (`Seq.groupBy`, `Array.filter`, `Array.averageBy`, `Array.sortByDescending`)
+Ciklusok (`for`/`foreach`) és ideiglenes számláló változók helyett **adatfolyam-pipeline**-t építünk a `|>` operátorral:
+- `samples |> Seq.groupBy (fun s -> s.CountyCode)` → megyénként csoportosítja a vizsgaeredményeket,
+- `Array.filter (fun s -> float s.SimpleScore >= threshold)` → kiszűri az átmenő jelölteket,
+- `Array.averageBy (fun s -> float s.SimpleScore)` → kiszámolja a csoport átlagát,
+- `Array.sortByDescending (fun c -> c.AverageSimpleScore)` → csökkenő sorrendbe rendezi a megyéket átlagos pontszám szerint.
+
+### 4. Miért használunk `array`-t és `seq`-et a C#–F# átjárhatóságért?
+Az F# saját `list` (`FSharpList<T>`) típusa nem természetes a C#-ból nézve, ezért a nyilvános `ScoringEngine` API határán:
+- **`array` (`T[]`)** és primitívek (`int`, `float`, `string`) szerepelnek bemenetként és visszatérési értékként (pl. `ResultSample[]`, `CountySummary[]`, `ChanceAssessment[]`),
+- belső átalakításokhoz pedig `seq` (`IEnumerable<T>`) műveleteket (`Seq.groupBy`, `Seq.map`) használunk, majd `Seq.toArray`-jel térünk vissza.
+Így a C# handlerek közvetlenül `.ToArrayAsync(ct)`-tal tudják átadni a projekciót, minden extra konverziós réteg nélkül.
+
+### 5. A 60%-os átmenő küszöb (valós román rezidensvizsga szabály)
+A `PassingThreshold(maxScore)` metódus `maxScore * 0.6`-ot számol (pl. `944` max pontnál **`566.4`**). Erre támaszkodik:
+- az össz- és megyei átmenési arány (`PassRatePercent`),
+- a jelölt részletes találatában (`GET .../results/{competitionNumber}`) a `Passed` és `ScoreBand` mező,
+- a felvételi esélybecslésben (`GET .../chances`) az `"Ineligible"` besorolás.
+
+### 6. Szerveroldali Output Caching és tag-alapú invalidálás (`EvictByTagAsync`)
+A `GET /api/sessions/{sessionId}/statistics` végpont minden hívásnál több ezer soron számol statisztikát, miközben az adatok ritkán változnak (jellemzően csak CSV importkor):
+- A `Program.cs`-ben regisztráljuk az **`AddOutputCache`** szolgáltatást egy `"StatisticsPolicy"` nevű szabályzattal (**10 perc** lejárat, **`"statistics"`** tag).
+- A **`app.UseOutputCache();`** middleware a `app.MapControllers();` elé kerül, hogy még a kontroller futása előtt kiszolgálhassa a cache-elt választ.
+- A **`[OutputCache(PolicyName = "StatisticsPolicy")]`** attribútum aktiválja a cache-elést a statisztika végponton (ASP.NET Core automatikusan a `sessionId` útvonalparaméter szerint is elkülöníti a bejegyzéseket).
+- Amikor a `POST /api/sessions/{sessionId}/results/import` valóban új sorokat importál (`ImportedCount > 0`), a `ResultsController` az injektált **`IOutputCacheStore`** segítségével meghívja az **`await cacheStore.EvictByTagAsync("statistics", ct);`** metódust, így az elavult statisztikák azonnal törlődnek a cache-ből.
+
+---
+
+## Védési kérdések és jó válaszok (4. lépés)
+
+**1. Miért érdemes F# modult használni a számításokhoz egy C# Web API mellett?**
+> A két nyelv ugyanazon a .NET futtatókörnyezeten él, így a projekt-hivatkozás közvetlen és nulla futási költségű. Az F# immutable Record típusai, a Discriminated Union (`ScoreBand`), a kimerítő pattern matching és a magasabb rendű függvények (`Seq.groupBy`, `Array.averageBy`) nagyon tömörré, mellékhatásmentessé és hibabiztossá teszik az analitikai logikát.
+
+**2. Miért `array`-t (`T[]`) használtál az F# modul nyilvános metódusaiban F# `list` helyett?**
+> A `T[]` és a primitív típusok a .NET közös nyelvén (CLR) természetesen illeszkednek a C#-hoz: az EF Core `.ToArrayAsync()` eredményét közvetlenül át tudjuk adni a `ScoringEngine`-nek, a `System.Text.Json` pedig külön konverter nélkül JSON tömbként szerializálja a visszatérő értékeket.
+
+**3. Hogyan akadályozod meg, hogy az Output Cache elavult statisztikát adjon vissza új eredmények importálása után?**
+> A `"StatisticsPolicy"` minden cache-elt statisztika választ a `"statistics"` tag-gel lát el (10 perces lejárat mellett). Amint a `ResultsController` sikeresen importál legalább egy új sort (`ImportedCount > 0`), meghívja az `IOutputCacheStore.EvictByTagAsync("statistics", ct)` metódust, amely azonnal érvényteleníti a régi bejegyzéseket.

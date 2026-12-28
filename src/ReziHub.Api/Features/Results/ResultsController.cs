@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using ReziHub.Api.Common.Mediator;
 
 namespace ReziHub.Api.Features.Results;
 
 [ApiController]
 [Route("api/sessions/{sessionId:int}/results")]
-public sealed class ResultsController(IMediator mediator) : ControllerBase
+public sealed class ResultsController(IMediator mediator, IOutputCacheStore cacheStore) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<KeysetPageResponse<ExamResultDto>>> GetPage(
@@ -30,7 +31,7 @@ public sealed class ResultsController(IMediator mediator) : ControllerBase
     }
 
     [HttpGet("{competitionNumber:int}")]
-    public async Task<ActionResult<ExamResultDto>> GetByCompetitionNumber(
+    public async Task<ActionResult<ExamResultDetailDto>> GetByCompetitionNumber(
         int sessionId,
         int competitionNumber,
         CancellationToken ct = default)
@@ -57,6 +58,11 @@ public sealed class ResultsController(IMediator mediator) : ControllerBase
 
         await using var stream = file.OpenReadStream();
         var result = await mediator.SendAsync(new ImportResultsCommand(sessionId, stream), ct);
+
+        if (result.Status == ImportResultsStatus.Ok && result.Response is { ImportedCount: > 0 })
+        {
+            await cacheStore.EvictByTagAsync("statistics", ct);
+        }
 
         return result.Status switch
         {

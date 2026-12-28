@@ -2,5 +2,75 @@
 <doc>
 <assembly><name>ReziHub.Analytics.FSharp</name></assembly>
 <members>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.Top10Cutoff(System.Int32[])">
+<summary>
+ Computes the 90th-percentile cutoff score from all session simple scores.
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.PassingThreshold(System.Int32)">
+<summary>
+ Computes the Romanian residency exam passing threshold (60% of max score).
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.EvaluateChances(System.Int32,ReziHub.Analytics.FSharp.OpeningSample[],System.Int32,System.Int32[])">
+<summary>
+ Evaluates a candidate&apos;s admission chance level for each provided residency opening.
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.ComputeStatistics(System.Int32,System.Int32,ReziHub.Analytics.FSharp.ResultSample[])">
+<summary>
+ Computes overall and per-county statistics (sorted by average simple score descending).
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.ClassifyScore(System.Int32,System.Int32,System.Int32)">
+<summary>
+ Classifies a candidate&apos;s simple score into Failed, Passed, or Top10Percent.
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.CalculatePercentile(System.Int32[],System.Int32)">
+<summary>
+ Calculates the percentage of candidates scoring less than or equal to candidateScore.
+</summary>
+</member>
+<member name="M:ReziHub.Analytics.FSharp.ScoringEngine.BandToString(ReziHub.Analytics.FSharp.ScoreBand)">
+<summary>
+ Converts a ScoreBand discriminated union value into its string representation.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.ScoringEngine">
+<summary>
+ Pure functional scoring and statistics engine designed for C# interoperability.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.ChanceAssessment">
+<summary>
+ Estimated admission chance for a single residency opening.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.SessionStatistics">
+<summary>
+ Complete session-level analytics summary computed from exam results.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.CountySummary">
+<summary>
+ Aggregated statistics for a single county within an exam session.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.OpeningSample">
+<summary>
+ Minimal residency opening projection passed from C# for chance evaluation.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.ResultSample">
+<summary>
+ Minimal exam result projection passed from C# into the analytics engine.
+</summary>
+</member>
+<member name="T:ReziHub.Analytics.FSharp.ScoreBand">
+<summary>
+ Performance tier for a residency exam candidate relative to the session.
+</summary>
+</member>
 </members>
 </doc>
