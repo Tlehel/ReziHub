@@ -1,0 +1,98 @@
+using Microsoft.EntityFrameworkCore;
+using ReziHub.Api.Infrastructure.Entities;
+
+namespace ReziHub.Api.Infrastructure;
+
+public static class DbSeeder
+{
+    public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        if (db.Database.GetMigrations().Any())
+        {
+            await db.Database.MigrateAsync(ct);
+        }
+        else
+        {
+            await db.Database.EnsureCreatedAsync(ct);
+        }
+
+        if (!await db.ExamSessions.AnyAsync(ct))
+        {
+            db.ExamSessions.AddRange(
+                new ExamSession
+                {
+                    Year = 2023,
+                    ExamDate = new DateOnly(2023, 11, 19),
+                    Domain = "Medicina",
+                    MaxScore = 936
+                },
+                new ExamSession
+                {
+                    Year = 2024,
+                    ExamDate = new DateOnly(2024, 11, 17),
+                    Domain = "Medicina",
+                    MaxScore = 937
+                },
+                new ExamSession
+                {
+                    Year = 2025,
+                    ExamDate = new DateOnly(2025, 11, 16),
+                    Domain = "Medicina",
+                    MaxScore = 944
+                });
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.ResidencyOpenings.AnyAsync(ct))
+        {
+            var session2025 = await db.ExamSessions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Year == 2025, ct);
+
+            if (session2025 is null)
+            {
+                return;
+            }
+
+            var sessionId = session2025.Id;
+
+            db.ResidencyOpenings.AddRange(
+                NewOpening(sessionId, "Cardiologie", "Cluj-Napoca", "Loc", 18),
+                NewOpening(sessionId, "Cardiologie", "Bucuresti", "Loc", 35),
+                NewOpening(sessionId, "Cardiologie", "Targu Mures", "Post", 4),
+                NewOpening(sessionId, "Dermatovenerologie", "Cluj-Napoca", "Loc", 8),
+                NewOpening(sessionId, "Dermatovenerologie", "Bucuresti", "Post", 3),
+                NewOpening(sessionId, "Radiologie - imagistica medicala", "Bucuresti", "Loc", 28),
+                NewOpening(sessionId, "Radiologie - imagistica medicala", "Iasi", "Loc", 12),
+                NewOpening(sessionId, "Radiologie - imagistica medicala", "Timisoara", "Post", 2),
+                NewOpening(sessionId, "Medicina de familie", "Cluj-Napoca", "Loc", 45),
+                NewOpening(sessionId, "Medicina de familie", "Targu Mures", "Post", 10),
+                NewOpening(sessionId, "Chirurgie generala", "Bucuresti", "Loc", 24),
+                NewOpening(sessionId, "Chirurgie generala", "Iasi", "Post", 5),
+                NewOpening(sessionId, "Pediatrie", "Timisoara", "Loc", 16),
+                NewOpening(sessionId, "Neurologie", "Cluj-Napoca", "Loc", 11),
+                NewOpening(sessionId, "Psihiatrie", "Iasi", "Post", 6));
+
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private static ResidencyOpening NewOpening(
+        int sessionId,
+        string specialtyName,
+        string trainingCenter,
+        string openingType,
+        int totalSlots) => new()
+    {
+        ExamSessionId = sessionId,
+        SpecialtyName = specialtyName,
+        TrainingCenter = trainingCenter,
+        OpeningType = openingType,
+        TotalSlots = totalSlots,
+        RemainingSlots = totalSlots
+    };
+}

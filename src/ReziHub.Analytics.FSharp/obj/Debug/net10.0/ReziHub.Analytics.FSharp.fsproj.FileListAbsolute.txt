@@ -11,3 +11,4 @@ D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\refint\ReziHub.A
 D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.xml
 D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.pdb
 D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ref\ReziHub.Analytics.FSharp.dll
+D:\gitpj\ReziHub\src\ReziHub.Analytics.FSharp\obj\Debug\net10.0\ReziHub.Analytics.FSharp.sourcelink.json

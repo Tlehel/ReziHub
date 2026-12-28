@@ -1,0 +1,141 @@
+# ReziHub – Progress Handoff
+
+## Global Rules
+- Code, filenames, comments, and `docs/PROGRESS.md`: **English**. `docs/LEARNING_GUIDE.md`: **Hungarian**.
+- NO Repository pattern over EF Core, NO AutoMapper (manual mapping only), NO third-party Mediator libraries, NO unnecessary abstractions.
+- Vertical Slice architecture inside `src/ReziHub.Api`: `Common/`, `Features/`, `Infrastructure/`.
+- Keep code minimal, clean, and easy to explain during an oral defense.
+
+## 8-Step Checklist
+- [x] **Step 1:** Docker PostgreSQL, EF Core entities & `AppDbContext`, project setup, CSV copy rule, docs
+- [x] **Step 2:** Custom Mediator/CQRS + Sessions & Openings + idempotent `DbSeeder`
+- [ ] **Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination
+- [ ] **Step 4:** Exam results query filters & refinement
+- [ ] **Step 5:** Spot allocation logic, concurrency protection & API key authentication
+- [ ] **Step 6:** API hardening / additional features
+- [ ] **Step 7:** F# analytics integration (`ReziHub.Analytics.FSharp`)
+- [ ] **Step 8:** Tests & final polish
+
+## Current Folder Tree (excluding `bin/`, `obj/`)
+```text
+ReziHub/
+├── docker-compose.yml
+├── ReziHub.slnx
+├── data/
+│   ├── 2023.csv
+│   ├── 2024.csv
+│   └── 2025.csv
+├── docs/
+│   ├── LEARNING_GUIDE.md
+│   └── PROGRESS.md
+├── src/
+│   ├── ReziHub.Analytics.FSharp/
+│   │   ├── Library.fs
+│   │   └── ReziHub.Analytics.FSharp.fsproj
+│   └── ReziHub.Api/
+│       ├── Common/
+│       │   └── Mediator/
+│       │       ├── Mediator.cs
+│       │       └── MediatorExtensions.cs
+│       ├── Features/
+│       │   ├── Openings/
+│       │   │   ├── CreateOpening.cs
+│       │   │   ├── GetOpenings.cs
+│       │   │   ├── OpeningDtos.cs
+│       │   │   └── OpeningsController.cs
+│       │   └── Sessions/
+│       │       ├── CreateSession.cs
+│       │       ├── GetSessionById.cs
+│       │       ├── GetSessions.cs
+│       │       ├── SessionDtos.cs
+│       │       └── SessionsController.cs
+│       ├── Infrastructure/
+│       │   ├── AppDbContext.cs
+│       │   ├── DbSeeder.cs
+│       │   └── Entities/
+│       │       ├── ApiKey.cs
+│       │       ├── ExamResult.cs
+│       │       ├── ExamSession.cs
+│       │       ├── ResidencyOpening.cs
+│       │       └── SpotAllocation.cs
+│       ├── Properties/launchSettings.json
+│       ├── Program.cs
+│       ├── ReziHub.Api.csproj
+│       ├── ReziHub.Api.http
+│       ├── appsettings.json
+│       └── appsettings.Development.json
+└── tests/
+    └── ReziHub.Tests/
+        ├── ReziHub.Tests.csproj
+        └── UnitTest1.cs
+```
+Template files `WeatherForecast.cs` and `Controllers/WeatherForecastController.cs` were removed.
+
+## Installed Packages (`src/ReziHub.Api/ReziHub.Api.csproj`, `net10.0`)
+- `Microsoft.AspNetCore.OpenApi` `10.0.12`
+- `Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.4`
+- `Microsoft.EntityFrameworkCore.Design` `10.0.15` (`PrivateAssets=all`, aligned with Npgsql's EF Core `10.0.15` dependency)
+
+CSVs copied via:
+```xml
+<None Include="..\..\data\*.csv" Link="data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+```
+
+## Database & Configuration
+- **Docker:** `docker-compose.yml` runs `postgres:17-alpine` as container `rezihub-db`, port `5432:5432`, db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`.
+- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json`.
+- **Registration:** `AddDbContext<AppDbContext>(options => options.UseNpgsql(...))` in `Program.cs`.
+- **Migrations:** `dotnet ef` is not installed yet on this machine; create `InitialCreate` once installed (see commands reported at end of Step 1).
+
+## Entities & Fluent API Indexes (`AppDbContext`)
+- **`ExamSession`**
+  - Fields: `Id` (int), `Year` (int), `ExamDate` (DateOnly), `Domain` (string, max 100, required), `MaxScore` (int)
+  - Navigations: `ExamResults` (1:N), `ResidencyOpenings` (1:N)
+  - Index: **Unique** on `(Year)`
+- **`ExamResult`**
+  - Fields: `Id` (int), `ExamSessionId` (int FK -> `ExamSession`, Cascade), `Position` (int), `CompetitionNumber` (int), `CountyCode` (string, max 16, required), `CandidateName` (string, max 200, required), `IsAnonymous` (bool), `SimpleScore` (int), `WeightedScore` (double)
+  - Navigations: `ExamSession`, `SpotAllocation?` (1:1 optional)
+  - Indexes: Composite on `(ExamSessionId, Position)` (keyset pagination), Composite on `(ExamSessionId, CompetitionNumber)`
+- **`ResidencyOpening`**
+  - Fields: `Id` (int), `ExamSessionId` (int FK -> `ExamSession`, Cascade), `SpecialtyName` (string, max 200, required), `TrainingCenter` (string, max 200, required), `OpeningType` (string, max 16, required — `"Loc"` or `"Post"`), `TotalSlots` (int), `RemainingSlots` (int)
+  - Navigations: `ExamSession`, `SpotAllocations` (1:N)
+- **`SpotAllocation`**
+  - Fields: `Id` (int), `ExamResultId` (int FK -> `ExamResult`, Cascade), `ResidencyOpeningId` (int FK -> `ResidencyOpening`, Restrict), `AllocatedAt` (DateTime)
+  - Navigations: `ExamResult`, `ResidencyOpening`
+  - Index: **Unique** on `(ExamResultId)` (one spot per candidate)
+- **`ApiKey`**
+  - Fields: `Id` (int), `OwnerName` (string, max 100, required), `KeyHash` (string, max 128, required), `IsActive` (bool), `CreatedAt` (DateTime)
+  - Index: **Unique** on `(KeyHash)`
+
+## Detected CSV Format (`data/2025.csv`, first 2 lines only)
+- **Delimiter:** `,` (comma)
+- **Headers:** `Pozitie`, `Nr_Concurs`, `Judet`, `Nume_Prenume`, `Scor_Simplu`, `Scor_Ponderat`, `source_file`
+- **Sample row (line 2):** `1,2495,B,TRIFU M. ANDREI,944,699.850281,3`
+
+## Custom CQRS & Mediator (`src/ReziHub.Api/Common/Mediator/`)
+No third-party Mediator library; plain C# + DI.
+- `IRequest<TResponse>` — base request marker.
+- `ICommand<TResponse> : IRequest<TResponse>` / `IQuery<TResponse> : IRequest<TResponse>` — explicit CQRS separation.
+- `IRequestHandler<in TRequest, TResponse>` — single `Task<TResponse> HandleAsync(TRequest request, CancellationToken ct)` method.
+- `IMediator` / `Mediator` — resolves `IRequestHandler<requestType, TResponse>` via `IServiceProvider.GetRequiredService` and invokes `HandleAsync` (unwraps `TargetInvocationException` via `ExceptionDispatchInfo`).
+- `services.AddCustomMediator(typeof(Program).Assembly)` (in `Program.cs`) — registers `IMediator` and all concrete `IRequestHandler<,>` implementations in the assembly as `Scoped`.
+
+## Implemented Endpoints (Controllers inject `IMediator` ONLY)
+- **Sessions** (`api/sessions`, `SessionsController`):
+  - `GET /api/sessions` -> `200 OK` (`GetSessionsQuery`, `AsNoTracking`, ordered by `Year` desc)
+  - `GET /api/sessions/{id:int}` -> `200 OK` | `404 NotFound` (`GetSessionByIdQuery`, `AsNoTracking`)
+  - `POST /api/sessions` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `409 Conflict` (`CreateSessionCommand`: `Year` 2000–2100, `MaxScore > 0`, non-empty `Domain` <= 100 chars, unique `Year`)
+- **Openings** (`api/sessions/{sessionId:int}/openings`, `OpeningsController`):
+  - `GET /api/sessions/{sessionId:int}/openings?trainingCenter=&openingType=&onlyAvailable=false` -> `200 OK` | `404 NotFound` (`GetOpeningsQuery`, verifies session exists, `AsNoTracking`, ordered by `SpecialtyName`, `TrainingCenter`)
+  - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
+- Auth is intentionally not added yet.
+
+## Startup Seeder (`src/ReziHub.Api/Infrastructure/DbSeeder.cs`)
+- Invoked at startup via `await DbSeeder.SeedAsync(app.Services);` in `Program.cs`.
+- Runs `MigrateAsync()` if EF migrations exist, otherwise falls back to `EnsureCreatedAsync()` (note: drop/recreate dev DB before first `dotnet ef database update` if `EnsureCreated` created the schema).
+- Idempotently seeds `ExamSessions` (only when empty): `2023` (`2023-11-19`, `"Medicina"`, `936`), `2024` (`2024-11-17`, `"Medicina"`, `937`), `2025` (`2025-11-16`, `"Medicina"`, `944`).
+- Idempotently seeds 15 realistic Romanian `ResidencyOpenings` for the `2025` session (only when empty), mixing `"Loc"` (9) and `"Post"` (6) across `Cluj-Napoca`, `Bucuresti`, `Targu Mures`, `Iasi`, and `Timisoara`.
+- Does NOT import CSV results yet.
+
+## Next Step
+**Step 3:** CSV import (`2023-2025`) + Results endpoints with Keyset pagination.
