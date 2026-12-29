@@ -76,7 +76,7 @@ docker compose up --build -d
 - **API alapcím:** `http://localhost:8080`
 - **Scalar UI (Development):** `http://localhost:8080/scalar` *(átirányít `/scalar/` vagy `/scalar/v1`-re)*
 - **OpenAPI JSON (Development):** `http://localhost:8080/openapi/v1.json`
-- A `docker-compose.yml` belső Docker hálózaton a **`db:5432`** címet használja az `api` konténerből, míg a host gép felé a PostgreSQL az **`5433`**-as porton (`localhost:5433`) látszik.
+- A `docker-compose.yml` belső Docker hálózaton a **`db:5432`** címet használja az `api` konténerből, míg a host gép felé a PostgreSQL az **`5434`**-as porton (`localhost:5434`) látszik.
 
 Leállítás:
 
@@ -91,7 +91,7 @@ docker compose up -d db
 dotnet run --project src/ReziHub.Api
 ```
 
-- Az `appsettings.Development.json` a **`localhost:5433`** host portra mutat, hogy elkerülje az ütközést egy esetleges helyi PostgreSQL (`5432`) példánnyal.
+- Az `appsettings.Development.json` a **`localhost:5434`** host portra mutat, hogy elkerülje az ütközést egy esetleges helyi PostgreSQL (`5432`) példánnyal.
 - A `launchSettings.json` szerint a helyi API címe: `http://localhost:5144` (Scalar UI: `http://localhost:5144/scalar`, OpenAPI: `http://localhost:5144/openapi/v1.json`).
 
 ### 3. Tesztek futtatása
@@ -154,22 +154,22 @@ X-Api-Key: rezihub-dev-key-2026
 
 ## 100 pontos értékelési táblázat
 
-> **Megjegyzés:** Az eredeti értékelési PDF nem található a repóban (`*.pdf` kizárva), ezért a 14 kiválasztott kód alábbi táblázatában **csak a kód alapján igazolt elemek** szerepelnek — a hivatalos leírás és az elemenkénti pontszámok pontosításához kérjük beilleszteni a PDF szerinti értékeket (`Összesen: 100 pont`).
+> A hivatalos leírások és pontszámok a repó gyökerében található [NET_projekt_Pontrendszer_vegleges.pdf](NET_projekt_Pontrendszer_vegleges.pdf) alapján készültek. Mind az 5 szakmai terület (1.4-es pont) lefedett; a 12.1-es védési követelményhez tartozó gyorspuska a [docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md) végén található.
 
-| Kód | Hivatalos leírás / Pontszám | Megvalósítás helye a repóban (fájl / osztály) |
-| --- | --- | --- |
-| `1.7 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `1.7 b` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `2.1 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `2.2 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `2.2 b` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `3.1 g` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `5.1 b` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `5.2 d` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `9 i` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `7 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `7 b` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `6.3 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `10 a` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| `11 b` | *(PDF-ből pontosítandó)* | *(PDF-ből pontosítandó)* |
-| **Összesen** | **100 pont** | |
+| Kód | Hivatalos leírás | Pont | Megvalósítás helye a repóban (fájl / osztály) |
+| --- | --- | ---: | --- |
+| `1.7 a` | Verziókezelt (Git) repó, érdemi commit-történettel. | 5 | Git repó (`.git/`, 9 egymásra épülő commit: `2eaf265` → `0ad7ec8`, az alapkörtől a Docker + teszt + README lezárásig) |
+| `1.7 b` | README: futtatási útmutató, architektúra-vázlat, a megvalósított feladatok listája. | 5 | `README.md` (architektúra, projektfa, Docker/helyi/teszt indítás, CSV + dev kulcs, végpont- és 100p táblázat) |
+| `2.1 a` | REST alapelvek következetes alkalmazása, megfelelő HTTP-metódusokkal, státuszkódokkal és erőforrás-struktúrával. | 8 | `Features/*/*Controller.cs` (`Sessions`, `Openings`, `Results`, `Statistics`, `Allocations` — `GET`/`POST`/`DELETE`, `200`/`201`/`204`/`400`/`401`/`404`/`409`, `CreatedAtAction`) |
+| `2.2 a` | OpenAPI leíró generálása és a végpontok teljes körű dokumentálása, a lehetséges válaszkódokkal együtt. | 5 | `Program.cs` (`AddOpenApi`, `MapOpenApi` → `/openapi/v1.json`), `ReziHub.Api.csproj` (`GenerateDocumentationFile`), `ApiKeySecurityTransformer.cs`, XML kommentek + `[Tags]` / `[ProducesResponseType]` / `[Consumes]` a kontrollereken |
+| `2.2 b` | Interaktív API-dokumentációs felület (Swagger UI vagy Scalar) biztosítása. | 3 | `Program.cs` (`Scalar.AspNetCore`, `MapScalarApiReference` → `/scalar`, `WithTitle("ReziHub API")`, `AddPreferredSecuritySchemes(["ApiKey"])`) |
+| `3.1 g` | API-kulcs alapú autentikáció megvalósítása, a kulcsok biztonságos tárolásával és ellenőrzésével. | 8 | `Infrastructure/Auth/ApiKeyAuthenticationHandler.cs` (`X-Api-Key`, `FixedTimeEquals`, `NoResult`/`Fail`/`Success`), `ApiKeyHasher.cs` (SHA-256 hex), `Entities/ApiKey.cs` (unique `KeyHash`), `DbSeeder.cs` (Development-only seed), `Program.cs` (`UseAuthentication` → `UseAuthorization`) |
+| `5.1 b` | SQL Server / Azure SQL / SQLite-tól eltérő adatbáziskiszolgáló használata EF Core-ral (PostgreSQL, MySQL vagy más, EF Core által támogatott relációs adatbázis). | 8 | `ReziHub.Api.csproj` (`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.4`), `Program.cs` (`UseNpgsql`), `Infrastructure/AppDbContext.cs` (Fluent API), `docker-compose.yml` (`postgres:17-alpine`) |
+| `5.2 d` | Keyset pagination alkalmazása nagy adathalmaz esetén. | 8 | `Features/Results/GetResults.cs` (`Position > afterPosition`, `OrderBy(Position)`, `Take(pageSize + 1)`, `OFFSET` és `COUNT(*)` nélkül), `ResultDtos.cs` (`KeysetPageResponse<T>`), `AppDbContext.cs` (`(ExamSessionId, Position)` kompozit index) |
+| `9 i` | Szerveroldali Output Caching alkalmazása. | 5 | `Program.cs` (`AddOutputCache`, `"StatisticsPolicy"`, 10 perc, `"statistics"` tag; `UseOutputCache`), `StatisticsController.cs` (`[OutputCache]`), `ResultsController.cs` (`IOutputCacheStore.EvictByTagAsync("statistics", ct)` importkor) |
+| `7 a` | CQRS alkalmazása a teljes alkalmazásban, a parancsok és lekérdezések lazán csatolt szétválasztásával. | 8 | `Common/Mediator/Mediator.cs` (`ICommand<T>`, `IQuery<T>`), `Features/*/*.cs` (minden végpont külön Command/Query + `IRequestHandler<,>`, olvasásnál `AsNoTracking` + DTO projekció) |
+| `7 b` | Mediator tervezési minta alkalmazása (MediatR vagy azzal egyenértékű megoldás, pl. Wolverine, egyedi DI-alapú handler). | +5 | `Common/Mediator/Mediator.cs` (`IMediator`, `Mediator` DI feloldással és `ExceptionDispatchInfo`-val), `MediatorExtensions.cs` (`AddCustomMediator` assembly-szkennelés); a kontrollerek kizárólag `IMediator`-t injektálnak |
+| `6.3 a` | Legalább 10 különböző üzleti logikát vagy végpontot lefedő automatizált teszt. | 12 | `tests/ReziHub.Tests/` (xUnit + SQLite `:memory:` Docker nélkül): 16 tesztmetódus / 21 teszteset (`ScoringEngineTests.cs`, `CsvResultParserTests.cs`, `ApiKeyHasherTests.cs`, `MediatorTests.cs`, `ResultsAndAllocationHandlerTests.cs`) |
+| `10 a` | Alkalmazás publikálása Docker konténerbe és futtatása konténerből. | 8 | `Dockerfile` (multi-stage `sdk:10.0` → `aspnet:10.0`, `data/` bemásolás, nem-root `USER $APP_UID`), `.dockerignore`, `docker-compose.yml` (`api` + `db` szolgáltatás, `healthcheck`, `db:5432` belső / `localhost:5434` host) |
+| `11 b` | F# modul készítése és C#-ból történő meghívása, pattern matching, async vagy magasabb rendű függvény használatával. | 12 | `src/ReziHub.Analytics.FSharp/ScoringEngine.fs` (`ScoreBand` Discriminated Union, immutable Record típusok, `match ... with`, `Seq.groupBy`/`Array.filter`/`Array.averageBy`/`Array.sortByDescending`), meghívva: `GetSessionStatistics.cs`, `GetAdmissionChances.cs`, `GetResultByCompetitionNumber.cs`, `CreateAllocation.cs` |
+| **Összesen** | | **100 pont** | *(Az 1.4-es szakmai súlyozás szerint mind az 5 terület lefedve; a projekt emellett tartalmazza pl. a `5.1 e` indexeket, `5.3 e` tranzakciós foglalást és `10 b`/`10 c` Docker Compose + perzisztens volume-ot is — dupla pontozás nélkül.)* |

@@ -69,21 +69,21 @@ ReziHub/
 │       │       ├── GetAdmissionChances.cs
 │       │       ├── GetSessionStatistics.cs
 │       │       └── StatisticsController.cs
-│       │   ├── Infrastructure/
-│       │   │   ├── AppDbContext.cs
-│       │   │   ├── Auth/
-│       │   │   │   ├── ApiKeyAuthenticationHandler.cs
-│       │   │   │   └── ApiKeyHasher.cs
-│       │   │   ├── CsvResultParser.cs
-│       │   │   ├── DbSeeder.cs
-│       │   │   ├── Entities/
-│       │   │   │   ├── ApiKey.cs
-│       │   │   │   ├── ExamResult.cs
-│       │   │   │   ├── ExamSession.cs
-│       │   │   │   ├── ResidencyOpening.cs
-│       │   │   │   └── SpotAllocation.cs
-│       │   │   └── OpenApi/
-│       │   │       └── ApiKeySecurityTransformer.cs
+│       ├── Infrastructure/
+│       │   ├── AppDbContext.cs
+│       │   ├── Auth/
+│       │   │   ├── ApiKeyAuthenticationHandler.cs
+│       │   │   └── ApiKeyHasher.cs
+│       │   ├── CsvResultParser.cs
+│       │   ├── DbSeeder.cs
+│       │   ├── Entities/
+│       │   │   ├── ApiKey.cs
+│       │   │   ├── ExamResult.cs
+│       │   │   ├── ExamSession.cs
+│       │   │   ├── ResidencyOpening.cs
+│       │   │   └── SpotAllocation.cs
+│       │   └── OpenApi/
+│       │       └── ApiKeySecurityTransformer.cs
 │       ├── Properties/launchSettings.json
 │       ├── Program.cs
 │       ├── ReziHub.Api.csproj
@@ -116,9 +116,9 @@ CSVs copied via:
 
 ## Database & Configuration
 - **Docker Compose (full stack):** `docker-compose.yml` defines two services:
-  - `db`: `postgres:17-alpine`, container `rezihub-db`, host port `5433:5432` (avoids local PostgreSQL 13 on `5432`), db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`, healthcheck `pg_isready -U rezihub -d rezihub`.
-  - `api`: built from repo root `Dockerfile` (multi-stage `sdk:10.0` -> `aspnet:10.0`, includes `data/*.csv`, non-root `USER $APP_UID`), container `rezihub-api`, port `8080:8080`, `depends_on: db: condition: service_healthy`, `ASPNETCORE_ENVIRONMENT=Development`, and `ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=rezihub;Username=rezihub;Password=rezihub_dev_password` (**internal** Docker network address `db:5432`, NOT host port `5433`).
-- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json` (kept on `Host=localhost;Port=5433;` for running `dotnet run` directly on the host).
+  - `db`: `postgres:17-alpine`, container `rezihub-db`, host port `5434:5432` (avoids local PostgreSQL 13 on `5432`), db `rezihub`, user `rezihub`, password `rezihub_dev_password`, named volume `postgres_data`, healthcheck `pg_isready -U rezihub -d rezihub`.
+  - `api`: built from repo root `Dockerfile` (multi-stage `sdk:10.0` -> `aspnet:10.0`, includes `data/*.csv`, non-root `USER $APP_UID`), container `rezihub-api`, port `8080:8080`, `depends_on: db: condition: service_healthy`, `ASPNETCORE_ENVIRONMENT=Development`, and `ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=rezihub;Username=rezihub;Password=rezihub_dev_password` (**internal** Docker network address `db:5432`, NOT host port `5434`).
+- **Connection string key:** `DefaultConnection` in `src/ReziHub.Api/appsettings.Development.json` (kept on `Host=localhost;Port=5434;` for running `dotnet run` directly on the host).
 - **Registration:** `AddDbContext<AppDbContext>(options => options.UseNpgsql(...))` in `Program.cs`.
 - **Migrations:** `dotnet ef` is not installed yet on this machine; create `InitialCreate` once installed (see commands reported at end of Step 1).
 
@@ -180,7 +180,7 @@ No third-party Mediator library; plain C# + DI.
 - **Protected (`[Authorize]`, requires valid `X-Api-Key`):**
   - `POST /api/sessions` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `401 Unauthorized` | `409 Conflict` (`CreateSessionCommand`: `Year` 2000–2100, `MaxScore > 0`, non-empty `Domain` <= 100 chars, unique `Year`)
   - `POST /api/sessions/{sessionId:int}/openings` -> `201 Created` (`CreatedAtAction`) | `400 BadRequest` | `401 Unauthorized` | `404 NotFound` (`CreateOpeningCommand`: verifies session exists, non-empty `SpecialtyName`/`TrainingCenter` <= 200 chars, `OpeningType` `"Loc"` or `"Post"`, `TotalSlots > 0`, initializes `RemainingSlots = TotalSlots`)
-  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `401 Unauthorized` | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher; evicts `"statistics"` output cache tag via `IOutputCacheStore` when `ImportedCount > 0`)
+  - `POST /api/sessions/{sessionId:int}/results/import` (`IFormFile? file`) -> `200 OK` (`ImportResultsResponse(ImportedCount, SkippedCount)`) | `400 BadRequest` (empty file or invalid header) | `401 Unauthorized` | `404 NotFound` (`ImportResultsCommand`: parses via `CsvResultParser`, skips existing and intra-file duplicate `CompetitionNumber` rows, bulk inserts in batches of 2000 with `AutoDetectChangesEnabled = false`, updates `session.MaxScore` if higher; evicts `"statistics"` output cache tag via `IOutputCacheStore` when `ImportedCount > 0`)
   - `POST /api/allocations` -> `201 Created` (`CreatedAtAction` -> `GetById`) | `400 BadRequest` (different sessions or score below F# `ScoringEngine.PassingThreshold`) | `401 Unauthorized` | `404 NotFound` (missing result or opening) | `409 Conflict` (already allocated, no remaining slots, or Postgres `23505` unique violation) (`CreateAllocationCommand`: DB transaction + atomic `ExecuteUpdateAsync` decrement with `RemainingSlots > 0`)
   - `DELETE /api/allocations/{id:int}` -> `204 No Content` | `401 Unauthorized` | `404 NotFound` (`DeleteAllocationCommand`: DB transaction removes allocation and atomically increments `RemainingSlots` where `RemainingSlots < TotalSlots`)
 
@@ -252,4 +252,4 @@ public sealed record KeysetPageResponse<T>(
   - `ResultsAndAllocationHandlerTests.cs` (5 methods, SQLite `:memory:`): keyset pagination without overlap (`HasMore`, `NextAfterPosition`, `County` filter), duplicate session year conflict, below-threshold allocation rejection, valid allocation + atomic `RemainingSlots` decrement, and already-allocated / full-opening conflicts.
 
 ## Status
-All 8 steps completed. See `README.md` for run instructions and endpoint overview (official 100-point rubric descriptions/per-item weights still need to be filled in from the external rubric PDF).
+All 8 steps completed. `README.md` (100-point rubric table) and `docs/LEARNING_GUIDE.md` (ports updated to `5434` + 100p defense cheat sheet) are now complete and aligned with `NET_projekt_Pontrendszer_vegleges.pdf`.

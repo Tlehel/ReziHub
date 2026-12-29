@@ -6,13 +6,15 @@
 A repó gyökerében lévő `docker-compose.yml` egyetlen deklaratív fájlban írja le a fejlesztői adatbázist:
 - **`image: postgres:17-alpine`**: könnyűsúlyú, hivatalos PostgreSQL 17 kép Alpine Linux alapokon. Bárki ugyanazt az adatbázis-verziót indítja el helyi telepítés nélkül.
 - **`container_name: rezihub-db`**: olvasható név a `docker ps` / `docker logs` parancsokhoz.
-- **`ports: "5432:5432"`**: a konténer belsejében futó 5432-es portot kivezeti a gépünk `localhost:5432` portjára, így az API innen éri el.
+- **`ports: "5434:5432"`**: a konténer belsejében futó 5432-es portot kivezeti a gépünk `localhost:5434` portjára (elkerülve az ütközést egy esetleges helyi PostgreSQL `5432` példánnyal), így a hostról futtatott API innen éri el.
 - **`environment`**: az első induláskor létrehozza a `rezihub` adatbázist, felhasználót és jelszót.
 - **`volumes: postgres_data:/var/lib/postgresql/data`**: **named volume** – az adatok a konténer újraindítása vagy törlése (`docker compose down`) után is megmaradnak.
 
-Indítás:
+Indítás (csak adatbázis / teljes stack):
 ```powershell
-docker compose up -d
+docker compose up -d db
+# vagy teljes stack (PostgreSQL + API):
+docker compose up --build -d
 ```
 
 ### 2. Npgsql + EF Core – Hogyan kapcsolódik a .NET 10 API?
@@ -381,13 +383,13 @@ A `Dockerfile` két elkülönített szakaszra (`build` és `runtime`) bomlik:
 - **`build` (`mcr.microsoft.com/dotnet/sdk:10.0`):** tartalmazza a teljes C# és F# fordítót (`dotnet restore`, `dotnet publish`). Először csak a `.csproj` / `.fsproj` fájlokat másoljuk be, hogy a NuGet csomagok letöltése külön Docker layer-ben cache-elődjön (gyorsabb újraépítés, ha csak a kód változott). Utána másoljuk be a forráskódot és a **`data/`** mappát, hogy a `.csproj` `..\..\data\*.csv` szabálya a publish kimenetbe tegye a CSV fájlokat.
 - **`runtime` (`mcr.microsoft.com/dotnet/aspnet:10.0`):** csak a futtatáshoz szükséges ASP.NET Core futtatókörnyezetet és a lefordított `/app/publish` tartalmat tartalmazza — nincs benne SDK, forráskód vagy ideiglenes build fájl. Ez **sokkal kisebb image-méretet** és **kisebb támadási felületet** jelent.
 
-### 2. `.dockerignore`, nem-root `USER $APP_UID`, `healthcheck` és a `db:5432` vs `localhost:5433`
-- **`.dockerignore`:** kizárja a build kontextusból a felesleges vagy érzékeny fájlokat (`**/bin/`, `**/obj/`, `.vs/`, `.vscode/`, `.git/`, `docs/`, `tests/`, `*.pdf`, `**/*.user`, `README.md`, `Dockerfile*`, `docker-compose*.yml`). Fontos: a **`data/`** mappát szándékosan **nem** zárjuk ki, mert a `DbSeeder` innen importálja a 2023–2025-ös CSV eredményeket.
+### 2. `.dockerignore`, nem-root `USER $APP_UID`, `healthcheck` és a `db:5432` vs `localhost:5434`
+- **`.dockerignore`:** kizárja a build kontextusból a felesleges vagy érzékeny fájlokat (`**/bin/`, `**/obj/`, `.vs/`, `.vscode/`, `.git/`, `.gitignore`, `docs/`, `tests/`, `*.pdf`, `**/*.user`, `README.md`, `Dockerfile*`, `docker-compose*.yml`). Fontos: a **`data/`** mappát szándékosan **nem** zárjuk ki, mert a `DbSeeder` innen importálja a 2023–2025-ös CSV eredményeket.
 - **Nem-root futtatás (`USER $APP_UID`):** a .NET 10 runtime image beépített alacsony jogosultságú felhasználójával futtatjuk a `dotnet ReziHub.Api.dll` folyamatot, így egy esetleges sérülékenység esetén sem `root` jogokkal fut a támadó a konténerben.
 - **`healthcheck` + `condition: service_healthy`:** a `depends_on: db` önmagában csak a konténer elindulását várja meg, azt nem, hogy a PostgreSQL már fogad-e SQL kapcsolatokat. A `pg_isready -U rezihub -d rezihub` biztosítja, hogy az `api` konténer (és a `DbSeeder`) csak a valóban kész adatbázisra csatlakozzon.
-- **Miért `db:5432` és nem `localhost:5433`?**
+- **Miért `db:5432` és nem `localhost:5434`?**
   - A **Docker Compose belső hálózatán** a konténerek szolgáltatásnévvel (`db`) és a konténer saját belső portján (`5432`) érik el egymást.
-  - A `localhost` az `api` konténeren belül saját magát jelentené (nem a PostgreSQL konténert), az `5433` pedig csak a **host gép** felé kivezetett külső port (`"5433:5432"`), amelyet a `dotnet run` használ az `appsettings.Development.json`-ban a helyi Windows PostgreSQL (`5432`) elkerülése miatt.
+  - A `localhost` az `api` konténeren belül saját magát jelentené (nem a PostgreSQL konténert), az `5434` pedig csak a **host gép** felé kivezetett külső port (`"5434:5432"`), amelyet a `dotnet run` használ az `appsettings.Development.json`-ban a helyi Windows PostgreSQL (`5432`) elkerülése miatt.
 
 ---
 
@@ -396,8 +398,8 @@ A `Dockerfile` két elkülönített szakaszra (`build` és `runtime`) bomlik:
 **1. Miért multi-stage buildet használsz egyetlen `sdk:10.0` image helyett?**
 > Az `sdk:10.0` image nagy és fordítóeszközöket, forráskódot tartalmaz, amire éles futtatáskor nincs szükség. Multi-stage builddel a végső `aspnet:10.0` image csak a publikált binárisokat és a `data/` CSV-ket viszi magával, ezért lényegesen kisebb, gyorsabban telepíthető és biztonságosabb.
 
-**2. Miért `Host=db;Port=5432` van a `docker-compose.yml`-ben, miközben az `appsettings.Development.json`-ban `Host=localhost;Port=5433`?**
-> A `docker-compose.yml` `api` konténere a belső Docker bridge hálózaton keresztül a `db` szolgáltatásnéven és a PostgreSQL natív `5432`-es portján éri el az adatbázist. A `5433`-as port csak a host gép felé irányított porttérképezés (`"5433:5432"`), hogy a helyi gépen futó `dotnet run` ne ütközzön a lokális PostgreSQL `5432`-vel.
+**2. Miért `Host=db;Port=5432` van a `docker-compose.yml`-ben, miközben az `appsettings.Development.json`-ban `Host=localhost;Port=5434`?**
+> A `docker-compose.yml` `api` konténere a belső Docker bridge hálózaton keresztül a `db` szolgáltatásnéven és a PostgreSQL natív `5432`-es portján éri el az adatbázist. A `5434`-es port csak a host gép felé irányított porttérképezés (`"5434:5432"`), hogy a helyi gépen futó `dotnet run` ne ütközzön a lokális PostgreSQL `5432`-vel.
 
 **3. Miért fontos a `healthcheck` a `db` szolgáltatáson és a `USER $APP_UID` a `Dockerfile`-ban?**
 > A `healthcheck` (`pg_isready`) + `condition: service_healthy` megakadályozza, hogy az `api` és a `DbSeeder` túl korán próbáljon csatlakozni egy még inicializálódó adatbázishoz. A `USER $APP_UID` pedig nem-root felhasználóként futtatja a webalkalmazást (least privilege elv), csökkentve a konténerből való kitörés kockázatát.
@@ -406,15 +408,26 @@ A `Dockerfile` két elkülönített szakaszra (`build` és `runtime`) bomlik:
 
 ## Védési gyorspuska (100p)
 
-> A hivatalos 100 pontos értékelési PDF nem található a repóban (`*.pdf` kizárva), ezért az egyes kódokhoz tartozó 1 mondatos kulcsgondolatokat a PDF átnézése után véglegesítjük. A megvalósított műszaki pillérek röviden:
-- **Architektúra / CQRS / Mediator (`Common/Mediator/`):** Vertical Slice + saját ~50 soros `IMediator`, a kontrollerek nem látnak `AppDbContext`-et.
-- **EF Core + PostgreSQL (`AppDbContext`):** Fluent API indexek (`(ExamSessionId, Position)`, `(ExamSessionId, CompetitionNumber)`, unique `Year`, `ExamResultId`, `KeyHash`), nincs Repository absztrakció.
-- **CSV import + Idempotens `DbSeeder`:** nulla külső függőségű `CsvResultParser` (`InvariantCulture`, idézőjeles vesszők), 2000-es batch + `AutoDetectChangesEnabled = false`.
-- **Keyset Pagination (`GetResultsQuery`):** `Position > afterPosition` + `LIMIT pageSize + 1` (nincs `OFFSET`, nincs `COUNT(*)`).
-- **F# analitikai modul (`ScoringEngine.fs`):** Discriminated Union (`ScoreBand`), immutable Record típusok, 60%-os átmenő küszöb, percentilis, megyei statisztika, esélybecslés.
-- **Output Caching (`StatisticsPolicy`):** 10 perces lejárat, `"statistics"` tag, automatikus invalidálás `EvictByTagAsync`-kel CSV importkor.
-- **API-kulcs autentikáció (`Infrastructure/Auth/`):** `X-Api-Key`, SHA-256 hash tárolás, `FixedTimeEquals`, `UseAuthentication` → `UseAuthorization`, `401` vs `403`.
-- **Tranzakcionális foglalás (`CreateAllocation`, `DeleteAllocation`):** DB tranzakció + atomi `ExecuteUpdateAsync` (`RemainingSlots > 0`) + unique index (`23505` -> `409 Conflict`).
-- **OpenAPI + Scalar UI (`ApiKeySecurityTransformer`):** .NET 10 natív `/openapi/v1.json`, XML kommentek, `[ProducesResponseType]`, lakat csak a `[Authorize]` végpontokon (`/scalar`).
-- **Automatizált tesztek (`tests/ReziHub.Tests/`):** 16 xUnit tesztmetódus (21 eset), SQLite `:memory:` relációs adatbázis Docker nélkül, mock könyvtár nélkül.
-- **Docker konténerizálás (`Dockerfile`, `.dockerignore`, `docker-compose.yml`):** multi-stage `sdk:10.0` → `aspnet:10.0`, `data/` bemásolva, nem-root `USER $APP_UID`, `db` healthcheck, belső `db:5432` vs host `localhost:5433`.
+> A [NET_projekt_Pontrendszer_vegleges.pdf](../NET_projekt_Pontrendszer_vegleges.pdf) **12.1-es pontja** alapján minden pontozott tételnél el kell tudni mondani: (1) mi a követelmény **lényege**, (2) **miért** fontos szakmailag, és (3) **hogyan / hol** valósult meg a kódban.
+
+| Kód | Pont | Lényeg & megvalósítás 1 mondatban |
+| --- | ---: | --- |
+| `1.7 a` | 5 | **Git repó:** 9 egymásra épülő, érdemi commit (`2eaf265` → `0ad7ec8`) követi a fejlesztést az adatfájloktól a Dockerfile-ig és tesztekig. |
+| `1.7 b` | 5 | **README:** a [README.md](../README.md) tartalmazza az architektúrát, a mappafát, a futtatási módokat (Docker / helyi `5434` / teszt), a CSV- és kulcsinfót, valamint a végpont- és 100p táblázatot. |
+| `2.1 a` | 8 | **REST alapelvek:** az 5 kontroller (`Sessions`, `Openings`, `Results`, `Statistics`, `Allocations`) helyes HTTP-metódusokkal (`GET`/`POST`/`DELETE`), erőforrás-URL-ekkel és explicit státuszkódokkal (`200`/`201`/`204`/`400`/`401`/`404`/`409`) dolgozik. |
+| `2.2 a` | 5 | **OpenAPI leíró:** a natív .NET 10 `AddOpenApi`/`MapOpenApi` (`/openapi/v1.json`) az XML kommentek (`GenerateDocumentationFile`), `[ProducesResponseType]`, `[Tags]` és az `ApiKeySecurityTransformer` segítségével pontos szerződést ad. |
+| `2.2 b` | 3 | **Scalar UI:** a `Scalar.AspNetCore` (`MapScalarApiReference` a `/scalar` útvonalon, fejlesztői módban) interaktív felületen jeleníti meg az API-t, lakattal csak a `[Authorize]` végpontokon. |
+| `3.1 g` | 8 | **API-kulcs auth:** az `X-Api-Key` fejlécet az `ApiKeyAuthenticationHandler` SHA-256 hash (`ApiKeyHasher`) + `FixedTimeEquals` összevetéssel ellenőrzi az `ApiKeys` táblán (`UseAuthentication` → `UseAuthorization`, nyers kulcs sosem kerül DB-be). |
+| `5.1 b` | 8 | **PostgreSQL + EF Core:** SQL Server / SQLite helyett `postgres:17-alpine` (`docker-compose.yml`) és `Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.4` fut az `AppDbContext` Fluent API indexeivel (`(ExamSessionId, Position)`, unique `Year`, `ExamResultId`, `KeyHash`), Repository réteg nélkül. |
+| `5.2 d` | 8 | **Keyset pagination:** a `GetResultsQuery` az `OFFSET` és `COUNT(*)` helyett `Position > afterPosition` + `Take(pageSize + 1)` lekérdezéssel közvetlenül a kompozit B-tree indexre ugrik (`KeysetPageResponse<T>`). |
+| `9 i` | 5 | **Output Caching:** a `"StatisticsPolicy"` (10 perc, `"statistics"` tag) cache-eli a statisztika végpontot (`Program.cs`, `StatisticsController`), és a `ResultsController.Import` `EvictByTagAsync`-kel azonnal invalidál új soroknál. |
+| `7 a` | 8 | **CQRS:** minden olvasás `IQuery<T>` (`AsNoTracking` + DTO projekció), minden írás `ICommand<T>` (`Features/*`), szétválasztva a HTTP rétegtől. |
+| `7 b` | +5 | **Saját Mediator:** a ~40 soros `Common/Mediator/Mediator.cs` és `MediatorExtensions.cs` a beépített DI konténerből oldja fel a handlereket (`ExceptionDispatchInfo`-val), így a kontrollerek kizárólag `IMediator`-t látnak. |
+| `6.3 a` | 12 | **Automatizált tesztek:** `tests/ReziHub.Tests/` — 16 xUnit tesztmetódus (21 eset) Docker és mock könyvtár nélkül; a handlerek valódi SQLite `:memory:` relációs adatbázissal (tranzakció + `ExecuteUpdateAsync` + unique index) futnak. |
+| `10 a` | 8 | **Docker:** multi-stage `Dockerfile` (`sdk:10.0` → `aspnet:10.0`, `data/` bemásolva, nem-root `USER $APP_UID`), `.dockerignore`, valamint `docker-compose.yml` (`db` healthcheck, belső `db:5432` vs host `localhost:5434`). |
+| `11 b` | 12 | **F# modul:** a `ScoringEngine.fs` tiszta funkcionális modul (`ScoreBand` Discriminated Union, immutable Record típusok, `match ... with`, `Seq.groupBy`/`Array.averageBy`, 60%-os küszöb) közvetlenül C#-ból hívva 4 handlerből. |
+
+**Kiegészítő technikai támpontok (védésnél jól jönnek, dupla pontozás nélkül):**
+- **CSV import & `DbSeeder`:** nulla külső függőségű `CsvResultParser` (`InvariantCulture`, idézőjeles vesszők), 2000-es batch + `AutoDetectChangesEnabled = false`, idempotens seedelés.
+- **Tranzakcionális foglalás (`CreateAllocation`, `DeleteAllocation`):** DB tranzakció + atomi `ExecuteUpdateAsync` (`RemainingSlots > 0`) + unique index (`23505` → `409 Conflict`).
+- **Docker Compose hálózat:** `api` → `db:5432` (belső hálózat), host `dotnet run` → `localhost:5434` (`"5434:5432"`), hogy ne ütközzön a helyi PostgreSQL `5432`-vel.
